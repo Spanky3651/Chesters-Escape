@@ -318,7 +318,7 @@
     $('gameTitle').innerHTML = titleHtml(s.title || t.title, t);   // a designer board's own name wins (C.gameTitle)
     $('brandCrow').innerHTML = R.hero(0, 0, 1, t);
     $('dayNum').textContent = s.status === 'finished' ? 'Game over' : E.isHidden(s) ? 'Hidden from players' : s.status === 'signup' ? (E.signupsOpen(s) ? 'Sign-ups open' : 'Sign-ups closed') : 'Day ' + s.day;
-    $('hostBtn').hidden = !store.isHost || adminCard() || !!me();   // a host who is playing has the skull in their own card
+    $('hostBtn').hidden = !store.isHost || adminCard() || skullInCard();   // the skull lives in the host's own card (player or join card)
     $('playlistBtn').hidden = E.isAcc(s);   // AccSaber mode has no maps
     $('accBtn').hidden = !E.isAcc(s);       // ...and links to the missions instead
     var ab = $('accBtn'), slug = store.accClanSlug;   // the clan's missions tab when the game has an AccSaber clan
@@ -419,9 +419,31 @@
   // A host running the game without playing gets the Admin card, which has its own Host tools button,
   // so the skull in the header steps aside.
   function adminCard() { return store.mode === 'live' && !!store.isHost && !!store.hostOut && !me(); }
+  // Every other host card (their player card, or the join card before they join) carries the skull in its top right.
+  function skullInCard() { return !!store.isHost && !adminCard(); }
   function renderMe() {
-    var p = me(), el = $('mePanel'), s = st();
-    if (!p) el.classList.remove('has-skull');
+    var el = $('mePanel');
+    // The skull button is kept across redraws so its animations aren't cut short; only its badge changes.
+    var sk = el.querySelector('.me-skull');
+    if (sk) sk.remove();
+    renderMeCard(el);
+    el.classList.toggle('has-skull', skullInCard());
+    if (!skullInCard()) return;
+    var skN = hostTodo().total;
+    if (!sk) {
+      sk = document.createElement('button'); sk.type = 'button'; sk.className = 'nav-btn icon host-btn me-skull'; sk.id = 'meTools'; sk.title = 'Host tools'; sk.innerHTML = SKULL;
+      // The first time the skull shows on this page load, its jaw opens and shuts once.
+      if (!skullSaidHi) { skullSaidHi = true; setTimeout(function () { sk.classList.add('hello'); setTimeout(function () { sk.classList.remove('hello'); }, 650); }, 700); }
+    }
+    var skB = sk.querySelector('.nav-badge');
+    if (skN) { if (!skB) { sk.insertAdjacentHTML('beforeend', '<span class="nav-badge" aria-hidden="true"></span>'); skB = sk.querySelector('.nav-badge'); } skB.textContent = skN; }
+    else if (skB) skB.remove();
+    sk.classList.toggle('todo', !!skN);
+    sk.setAttribute('aria-label', skN ? 'Host tools, ' + skN + ' waiting on you' : 'Host tools');
+    el.insertBefore(sk, el.firstChild);
+  }
+  function renderMeCard(el) {
+    var p = me(), s = st();
     // The demo plays as MSploit for everyone, so only a real sign-in can mark the owner's browser.
     if (store.mode === 'live' && window.CGSkipOwner) window.CGSkipOwner(store.user && store.user.id, p && p.blId);
     if (!p) {
@@ -463,29 +485,10 @@
     if (rv && rv.tied.length) stats.push('<span class="stat rival">\uD83E\uDD1D Neck and neck with <b>' + esc(s.players[rv.tied[0]].name) + '</b>' + (rv.tied.length > 1 ? ' +' + (rv.tied.length - 1) : '') + '</span>');
     if (rv && rv.behind) stats.push('<span class="stat rival">\uD83D\uDC40 <b>' + esc(s.players[rv.behind.pid].name) + '</b> is ' + rv.behind.n + ' behind</span>');
     var bl = X.badgesFor(s)[p.id] || [];
-    // A host who is playing gets the skull in the top right of their own card. Like the header skull, the button is
-    // kept across redraws so its animations aren't cut short; only its badge changes.
-    var sk = el.querySelector('.me-skull');
-    if (sk) sk.remove();
-    el.classList.toggle('has-skull', !!store.isHost);
     el.innerHTML = '<div class="me-row">' + avatarHtml(p, 'me-ava') + '<div><div class="me-name">' + esc(p.name) + '</div><div class="me-sub">' + esc(route) +
       (p.blId ? ' &middot; <a href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener">BeatLeader</a>' : '') + '</div></div></div>' +
       (stats.length ? '<div class="me-stats">' + stats.join('') + '</div>' : '') +
       '<div class="me-badges">' + bl.map(function (b) { return '<button type="button" class="badge" data-badges="' + esc(p.id) + '" title="' + esc(b.desc) + '"><i aria-hidden="true">' + b.icon + '</i>' + esc(b.name) + '</button>'; }).join('') + '</div>';
-    if (store.isHost) {
-      var skN = hostTodo().total;
-      if (!sk) {
-        sk = document.createElement('button'); sk.type = 'button'; sk.className = 'nav-btn icon host-btn me-skull'; sk.id = 'meTools'; sk.title = 'Host tools'; sk.innerHTML = SKULL;
-        // The first time the skull shows on this page load, its jaw opens and shuts once.
-        if (!skullSaidHi) { skullSaidHi = true; setTimeout(function () { sk.classList.add('hello'); setTimeout(function () { sk.classList.remove('hello'); }, 650); }, 700); }
-      }
-      var skB = sk.querySelector('.nav-badge');
-      if (skN) { if (!skB) { sk.insertAdjacentHTML('beforeend', '<span class="nav-badge" aria-hidden="true"></span>'); skB = sk.querySelector('.nav-badge'); } skB.textContent = skN; }
-      else if (skB) skB.remove();
-      sk.classList.toggle('todo', !!skN);
-      sk.setAttribute('aria-label', skN ? 'Host tools, ' + skN + ' waiting on you' : 'Host tools');
-      el.insertBefore(sk, el.firstChild);
-    }
     el.style.setProperty('--c', col);
     badgeNotice(p, bl);
     // Roll reminders live behind the bell in the header.
