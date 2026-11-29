@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Grenze+Gotisch:wght@500;700;800&family=Mountains+of+Christmas:wght@700&family=Cherry+Swash:wght@700&family=Creepster&family=Pacifico&family=Sniglet:wght@800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/game.css?v=20261129a">
+<link rel="stylesheet" href="css/game.css?v=20261129b">
 <link rel="stylesheet" href="css/fx.css?v=20261128b">
 <script data-goatcounter="https://chesters-escape.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
@@ -91,6 +91,39 @@
   <section class="standings" id="standings" aria-label="Standings"></section>
 </main>
 
+<!-- Signed-out landing page. It ships in the HTML so search engines can read it; the app shows it for signed-out visitors. -->
+<section class="lp-wrap" id="landing" aria-label="About Beat Saber Games" hidden>
+  <div class="lpb-hero">
+    <div class="lpb-copy">
+      <p class="lpb-kicker">Board games for Beat Saber clans</p>
+      <h2 class="lpb-h">Roll once a day. Race your clan to the finish.</h2>
+      <p>Beat Saber Games turns your clan's Discord into a daily board game. Play the map you land on, BeatLeader checks the clear, and the board moves.</p>
+      <div class="row lpb-cta"><a class="btn discord" id="landingSignIn" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.3 5.3A17 17 0 0 0 15 4l-.5 1a15 15 0 0 0-5 0L9 4a17 17 0 0 0-4.3 1.3C2 9.3 1.3 13.2 1.6 17a17 17 0 0 0 5.2 2.6l1.1-1.8-1.8-.9.4-.3a12 12 0 0 0 11 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.2-2.6c.4-4.4-.7-8.3-3.1-11.7zM8.5 14.7c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1zm7 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1z"/></svg>Sign in with Discord</a></div>
+      <p class="lpb-small">Sign in to see your clan's game. Free, runs in the browser.</p>
+    </div>
+    <figure class="lpb-shot"><img src="img/screenshot.jpg" width="1600" height="1029" loading="lazy" decoding="async" alt="A Beat Saber Games board in the middle of a game"></figure>
+  </div>
+  <section class="lp-sec">
+    <h2>How a game works</h2>
+    <ol class="lp-steps">
+      <li><span class="lp-n n1">1</span><h3>Roll once a day</h3><p>Roll the d4 and move along your clan's board. Land on a map, a card or a shortcut.</p></li>
+      <li><span class="lp-n n2">2</span><h3>Clear the map</h3><p>Pass the map you land on and BeatLeader checks it for you. No screenshots, no honor system.</p></li>
+      <li><span class="lp-n n3">3</span><h3>Race to the finish</h3><p>Cards push you ahead or send you back. First one out wins, and everyone gets a finish spot.</p></li>
+    </ol>
+  </section>
+  <section class="lp-sec">
+    <h2>Two ways to play</h2>
+    <div class="lp-modes">
+      <div><h3>Map boards</h3><p>Most spaces are maps from the game's playlist. Grab them all in one click with Get the maps, then clear the one you land on.</p></div>
+      <div><h3>AccSaber mode</h3><p>Finish an AccSaber daily mission to unlock your roll. Missions too hard today? Spend one of your 3 lifelines and earn one back by finishing both dailies in a day.</p></div>
+    </div>
+  </section>
+  <section class="lp-clan">
+    <div><h2>Running a Beat Saber clan?</h2><p>Games run inside your clan's Discord server, with a bot that posts every roll and finish. Message MSploit about a game for your server.</p></div>
+    <a class="btn ghost" href="https://discord.com/users/909550896571113492" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.3 5.3A17 17 0 0 0 15 4l-.5 1a15 15 0 0 0-5 0L9 4a17 17 0 0 0-4.3 1.3C2 9.3 1.3 13.2 1.6 17a17 17 0 0 0 5.2 2.6l1.1-1.8-1.8-.9.4-.3a12 12 0 0 0 11 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.2-2.6c.4-4.4-.7-8.3-3.1-11.7zM8.5 14.7c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1zm7 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1z"/></svg>Message MSploit</a>
+  </section>
+</section>
+
 <footer class="foot">
   <div class="foot-badges">
     <a class="credit" href="https://beatleader.com/u/msploit" target="_blank" rel="noopener" title="MSploit on BeatLeader" onclick="try{window.goatcounter&amp;&amp;window.goatcounter.count({path:'app/developer-profile',title:'Developer profile',event:true})}catch(e){}">
@@ -106,7 +139,7 @@
   <div class="foot-more" id="footTools"><span class="fm-label">More Beat Saber tools:</span> <a href="https://spanky3651.github.io/Playlist-Studio/?utm_source=chesters-escape&amp;utm_medium=footer&amp;utm_campaign=site" data-tool="playlist-studio">Playlist Studio</a> <span class="sep">&middot;</span> <a href="https://spanky3651.github.io/HSV-Config-Generator/?utm_source=chesters-escape&amp;utm_medium=footer&amp;utm_campaign=site" data-tool="hsv-config-generator">HSV <span class="fm-long">Config </span>Generator</a> <span class="sep">&middot;</span> <a href="https://spanky3651.github.io/ReeSaber-Studio/?utm_source=chesters-escape&amp;utm_medium=footer&amp;utm_campaign=site" data-tool="reesaber-studio">ReeSaber Studio</a></div>
   <div class="foot-meta">
     <div class="foot-count" id="footCount" hidden></div>
-    <span class="foot-updated" id="footUpdated" data-updated="2026-11-29T12:39Z">Site updated recently</span>
+    <span class="foot-updated" id="footUpdated" data-updated="2026-11-29T12:42Z">Site updated recently</span>
   </div>
 </footer>
 
@@ -173,7 +206,7 @@
 <script src="js/services.js?v=20261123b"></script>
 <script src="js/fx.js?v=20261128c"></script>
 <script src="js/store.js?v=20261128b"></script>
-<script src="js/app.js?v=20261129a"></script>
+<script src="js/app.js?v=20261129b"></script>
 <script>
 /* Supporters: Support me becomes a card the same size as the Developed by badge, side by side, with small supporter faces
    along its bottom. Click the faces (or hover the card on desktop) for a thank-you card. Public Ko-fi names only, from Playlist Studio's Worker. */

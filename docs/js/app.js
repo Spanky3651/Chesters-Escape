@@ -3540,6 +3540,8 @@
     if (t) $('brandCrow').innerHTML = R.hero(0, 0, 1, t);
     else { $('brandCrow').setAttribute('viewBox', '0 0 64 64'); $('brandCrow').innerHTML = BSG_LOGO; }
     if (g.kind !== 'choose') renderClanSwitch(g);
+    // Signed out (or the server is unreachable and nobody is signed in on this browser): the landing page from index.html.
+    if (!t && $('landing') && (g.kind === 'signin' || (g.kind === 'down' && !signedIn()))) { showLanding(g); return; }
     var msg = {
       closed: ['Coming soon', "The game isn't open yet. Watch your clan Discord for the start."],
       down: ["Can't reach the game", 'The game server is not answering right now. Try again in a minute.'],
@@ -3567,6 +3569,16 @@
     var r = $('gateRetry'); if (r) r.onclick = function () { location.reload(); };
     var o = $('gateOut'); if (o) o.onclick = function () { g.logout(); };
     if (g.startsAt) setInterval(tickCountdowns, 1000);
+  }
+
+  function signedIn() { try { return !!localStorage.getItem('cg.token'); } catch (e) { return false; } }
+  // The landing page ships in index.html so search engines can read it. Move it into the page and point sign-in at the game server.
+  function showLanding(g) {
+    var lp = $('landing'), si = $('landingSignIn');
+    if (si && g.api) si.href = g.loginUrl();
+    document.querySelector('main.layout').outerHTML = '<main class="gate lp"></main>';
+    document.querySelector('main.gate').appendChild(lp);
+    lp.hidden = false;
   }
 
   // ---- between games: the next board is a secret ---------------------------------------------
