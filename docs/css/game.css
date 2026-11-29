@@ -1394,3 +1394,12 @@ main.gate.lp { display: block; min-height: 0; padding: 28px 20px 40px; }
   .lp-steps, .lp-modes { grid-template-columns: 1fr; }
   .lp-clan { flex-direction: column; align-items: stretch; }
 }
+
+/* Header icons: Discord and the bell share one pill the same height as the server switcher, with a thin line between them when both show. */
+.ic-group { display: flex; align-items: center; height: 38px; box-sizing: border-box; padding: 0 4px; border: 1px solid var(--line-2); border-radius: 999px; }
+.ic-group:not(:has(> .nav-btn:not([hidden]))) { display: none; }
+.ic-group > .nav-btn.icon { height: 100%; padding: 0 8px; border: 0; border-radius: 999px; }
+.ic-group > .nav-btn:not([hidden]) ~ .nav-btn:not([hidden])::before { content: ''; position: absolute; left: -1px; top: 50%; width: 1px; height: 18px; transform: translateY(-50%); background: var(--line-2); }
+.ic-group > .nav-btn { position: relative; }
+.clan-cur { height: 38px; box-sizing: border-box; }
+@media (max-width: 640px) { .ic-group, .clan-cur { height: 36px; } .topnav .clan-switch { margin-left: -8px; } }
