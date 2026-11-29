@@ -669,7 +669,7 @@ export class Game extends DurableObject {
     if (s.startsAt) fields.push({ name: '🎲 Starts', value: `<t:${sec(s.startsAt)}:F>` + (list ? '' : ` (<t:${sec(s.startsAt)}:R>)`), inline: true });
     if (span) fields.push({ name: '⏳ Runs', value: span + `, ends <t:${sec(s.endsAt)}:D>`, inline: true });
     if (E.isAcc(s)) fields.push({ name: '✅ Missions', value: `One AccSaber daily mission a day, plus ${E.LIFELINES} lifelines for hard days`, inline: true });
-    else fields.push({ name: '🎵 Maps', value: (maps ? plural(maps, 'map') + ', ' : '') + 'about one a day', inline: true });
+    else fields.push({ name: '🎵 Maps', value: (maps ? maps + ' on the board, you play ' : '') + 'about one a day', inline: true });
     if (list) {
       // Everyone who's in, in sign-up order. Discord caps a field at 1024 characters.
       let names = '';
@@ -701,9 +701,10 @@ export class Game extends DurableObject {
   icon() { return { thanksgiving: '🦃', halloween: '🎃', christmas: '🎄', snowy: '❄️', newyear: '🎉', valentine: '💘', spring: '🐣', summer: '☀️' }[this.theme().look] || '📅'; }
   // Sign-ups open.
   signupsPost() {
-    const s = this.state, maps = this.mapCount(), span = this.span();
+    const s = this.state, span = this.span();
     // AccSaber games play missions, not maps (the board can still carry maps from the board it was made from).
-    const what = E.isAcc(s) ? (span ? span + ' of AccSaber missions. ' : '') : maps ? plural(maps, 'map') + (span ? ' over ' + span : '') + '. ' : '';
+    // Say how much each player plays, not the board's map count, so it doesn't read like every map is required.
+    const what = E.isAcc(s) ? (span ? span + ' of AccSaber missions. ' : '') : 'One roll and one map a day' + (span ? ' for ' + span : '') + '. ';
     return { text: `📣 **Sign-ups are open for ${md(s.title)}!** ${what}Sign up any time before the first roll.`, card: this.pitch(false) };
   }
   // The post a day before the start: what the game is, when it runs and everyone who's in so far.

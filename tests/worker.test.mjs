@@ -613,7 +613,11 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   let g = await make('taco-christmas', BEATERS, false, null);
   g.mapCount = () => 1;
   const one = JSON.stringify([g.signupsPost(), g.pitch(false)]);
-  assert(!/\b1 maps\b/.test(one) && /\b1 map\b/.test(one), 'one map reads "1 map": ' + one.match(/.{0,30}\b1 maps?\b.{0,20}/));
+  assert(!/\b1 maps\b/.test(one) && /\b1 on the board, you play about one a day\b/.test(one), 'one map reads "1 on the board": ' + one.match(/.{0,30}\b1 (maps?|on the board)\b.{0,30}/));
+  // the sign-up line says what each player plays, not the board's map count, so it doesn't read like every map is required
+  g.mapCount = () => 50;
+  const sp = g.signupsPost().text;
+  assert(!/\b50\b/.test(sp) && /One roll and one map a day for /.test(sp), 'sign-up line is per player: ' + sp);
   // the pitch states the exact roll and one finish a day only when they're on, in the family's own words
   g = await make('taco-christmas', BEATERS, false, null, { exactFinish: true });
   let d = g.pitch(false).description;
