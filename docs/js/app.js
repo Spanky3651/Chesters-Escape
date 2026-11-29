@@ -97,10 +97,38 @@
       cam = new X.Camera(svgEl);
       builtKey = key;
       addCovers();
+      artWait(s, t);
     }
     placeTokens();
     markMine();
     previewMoves();
+  }
+  // Board art (a Taco board, or a designer board's picture) paints in whenever it finishes loading, and until then the
+  // tiles and tokens would sit on a bare fill. So while the art loads the square shows the theme's hero and the game's
+  // title, and the board fades in once the art is ready. Art that is already loaded skips this, and boards without art
+  // never show it. If the art never arrives the board shows anyway after 15 seconds.
+  var artSeq = 0;
+  function artWait(s, t) {
+    var w = $('boardWrap'), art = s.board.background || t.art, my = ++artSeq;
+    var srcs = art ? [art].concat(!s.board.background && t.artHero ? [t.artHero.src] : []) : [];
+    var imgs = srcs.map(function (src) { var i = new Image(); i.decoding = 'async'; i.src = src; return i; });
+    var ready = function (i) { return i.complete && i.naturalWidth > 0; };
+    var ld = w.querySelector('.board-ld');
+    if (imgs.every(ready)) { if (ld) ld.remove(); w.classList.remove('ld-on'); w.removeAttribute('aria-busy'); return; }
+    if (!ld) {
+      ld = document.createElement('div'); ld.className = 'board-ld'; ld.setAttribute('aria-hidden', 'true');
+      ld.innerHTML = '<div><svg class="ld-hero" viewBox="-36 -42 72 80">' + R.hero(0, 0, 1, t) + '</svg>' +
+        '<div class="ld-title">' + esc(s.title || t.title) + '</div><div class="ld-sub">Setting up the board</div><div class="ld-bar"><i></i></div></div>';
+      w.appendChild(ld);
+    }
+    w.classList.add('ld-on'); w.setAttribute('aria-busy', 'true');
+    var done = false, show = function () {
+      if (done || my !== artSeq) return;
+      done = true; w.classList.remove('ld-on'); w.removeAttribute('aria-busy');
+      ld.classList.add('out'); setTimeout(function () { ld.remove(); }, 400);
+    };
+    Promise.all(imgs.map(function (i) { return (i.decode ? i.decode() : new Promise(function (r) { i.onload = i.onerror = r; })).catch(function () {}); })).then(show);
+    setTimeout(show, 15000);
   }
   // Song covers on the map tiles, under the !bsr text. Skipped when the board art shows the spaces.
   function addCovers() {
