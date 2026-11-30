@@ -314,7 +314,9 @@
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-clan]'); if (!b) return;
-    var cur = store && store.clan;
+    // On the game picker nothing is picked yet, even though the server names your first clan's game,
+    // so every card there counts (tapping that first game used to do nothing).
+    var cur = store && store.kind !== 'choose' && store.clan;
     if (b.dataset.clan === cur) return;
     track('clan-' + b.dataset.clan);
     window.CGStore.switchClan(b.dataset.clan);
