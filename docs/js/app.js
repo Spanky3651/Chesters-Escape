@@ -241,7 +241,7 @@
     var cur = list.filter(function (c) { return c.id === src.clan; })[0] || list[0];
     clanNext = list[(list.indexOf(cur) + 1) % list.length];   // a long press jumps here
     el.hidden = false;
-    el.innerHTML = '<button type="button" class="nav-btn clan-cur" id="clanBtn" aria-haspopup="menu" aria-expanded="false" title="Switch game (press and hold, or right-click, to jump to ' + esc(clanNext.name) + ')">' + clanIcon(cur, 'clan-ic') +
+    el.innerHTML = '<button type="button" class="nav-btn clan-cur" id="clanBtn" aria-haspopup="menu" aria-expanded="false" title="Switch game (press S, press and hold, or right-click, to jump to ' + esc(clanNext.name) + ')">' + clanIcon(cur, 'clan-ic') +
       '<span class="nm">' + esc(cur.name) + '</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
     $('clanPop').innerHTML = '<p class="cp-h">Switch game</p>' + list.map(function (c) {
       var on = c.id === cur.id;
@@ -265,14 +265,15 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeClan(); });
   // Press and hold the switcher (or right-click it on a computer) to jump straight to the next game, in the
   // switcher's order, without opening the menu. The click that ends the hold is swallowed so the menu stays shut.
+  // On a computer the S key does the same jump.
   (function () {
     var timer = null, start = null, swallow = false, gone = false;
-    function jump() {
+    function jump(how) {
       if (gone || !clanNext || (store && store.clan === clanNext.id)) return;
       gone = swallow = true; closeClan();
       if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {}
       toast('Switching to ' + clanNext.name + '…', '');
-      track('clan-hold-' + clanNext.id);
+      track('clan-' + (how || 'hold') + '-' + clanNext.id);
       window.CGStore.switchClan(clanNext.id);
     }
     var cancel = function () { clearTimeout(timer); timer = null; start = null; };
@@ -287,6 +288,17 @@
     document.addEventListener('pointermove', function (e) { if (start && Math.abs(e.clientX - start.x) + Math.abs(e.clientY - start.y) > 12) cancel(); });
     window.addEventListener('click', function (e) { if (swallow && e.target.closest && e.target.closest('#clanBtn')) { swallow = false; e.preventDefault(); e.stopPropagation(); } }, true);
     document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('#clanBtn')) { e.preventDefault(); cancel(); jump(); } });
+    // S switches games, but not while typing, with a modifier held, or with a dialog or popup open.
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 's' && e.key !== 'S') return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      var a = document.activeElement;
+      if (a && (/INPUT|SELECT|TEXTAREA/.test(a.tagName) || a.isContentEditable)) return;
+      var open = ['modal', 'spacePop', 'rxPop', 'remPop', 'hostDrawer', 'replayDock'].some(function (id) { var el = $(id); return el && !el.hidden; });
+      if (open || !clanNext) return;
+      e.preventDefault();
+      jump('key');
+    });
   })();
   document.addEventListener('click', function (e) {
     var d = e.target.closest && e.target.closest('#chatBtn, .turn-dc'); if (!d) return;
