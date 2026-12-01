@@ -566,16 +566,20 @@
     }
     var html = '<h2>' + (p.finished ? esc(theme().words.escaped) : 'Your turn') + '</h2>';
     p.tasks.forEach(function (task) { html += taskHtml(p, task); });
-    var can = E.canRoll(s, p.id);
+    var can = E.canRoll(s, p.id), wkWait = false;
     if (!p.finished) {
       html += '<div class="roll-box"><div id="dieSlot"></div><div class="roll-copy">';
       var bonusNow = p.extraRoll && (p.rolledDay === s.day || (E.isAcc(s) && !E.accDaily(s, p)));   // the next roll is a bonus roll
       var wkRoll = E.isAcc(s) && can.ok && !p.extraRoll && !(p.rolledDay !== s.day && E.accDaily(s, p));
       var wkRolled = wkRoll && p.rolledDay === s.day;   // already rolled today: only the saved bonus is left
-      if (can.ok) html += '<b>' + (wkRoll ? 'Weekly bonus roll' : bonusNow ? 'Bonus roll' : 'Ready to roll') + '</b><p>' +
-        (wkRolled ? 'You rolled today. Your weekly bonus roll is saved until you use it, so roll it now or keep it for another day.' : wkRoll ? 'No finished daily mission yet today. Roll your saved weekly bonus now, or finish a daily mission and keep it.' : 'Roll the d4 and move that many spaces.') +
-        (E.isAcc(s) && p.accBonus > (wkRoll ? 1 : 0) ? ' You also have ' + (p.accBonus - (wkRoll ? 1 : 0) > 1 ? (p.accBonus - (wkRoll ? 1 : 0)) + ' weekly bonus rolls' : 'a weekly bonus roll') + ' saved.' : '') + '</p><button type="button" class="btn" id="rollBtn">' + (wkRoll ? 'Roll the weekly bonus' : 'Roll the d4') + '</button>' +
-        (wkRoll && !wkRolled ? '<div class="acc-row"><button type="button" class="btn ghost" id="accCheck">Check my missions</button><a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, true) : '');
+      wkWait = wkRoll && !wkRolled;   // no daily yet, bonus saved: the die waits on the daily
+      // No daily yet but a weekly bonus saved: the daily comes first (it keeps the bonus), the bonus and lifelines
+      // sit in the strip below as the ways to roll without one.
+      if (wkRoll && !wkRolled) html += '<b>' + esc(rollTitle({ code: 'mission' })) + '</b><p>' + esc(rollWhy({ code: 'mission' }, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn" id="accCheck">Check my missions</button>' +
+        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, true) + bonusHtml(p);
+      else if (can.ok) html += '<b>' + (wkRoll ? 'Weekly bonus roll' : bonusNow ? 'Bonus roll' : 'Ready to roll') + '</b><p>' +
+        (wkRolled ? 'You rolled today. Your weekly bonus roll is saved until you use it, so roll it now or keep it for another day.' : 'Roll the d4 and move that many spaces.') +
+        (E.isAcc(s) && p.accBonus > (wkRoll ? 1 : 0) ? ' You also have ' + (p.accBonus - (wkRoll ? 1 : 0) > 1 ? (p.accBonus - (wkRoll ? 1 : 0)) + ' weekly bonus rolls' : 'a weekly bonus roll') + ' saved.' : '') + '</p><button type="button" class="btn" id="rollBtn">' + (wkRoll ? 'Roll the weekly bonus' : 'Roll the d4') + '</button>';
       else if (can.code === 'paused' && p.paused === 'bl') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row"><button type="button" class="btn" id="blCheck">Check again</button>' +
         '<a class="btn ghost" href="https://beatleader.com/u/' + encodeURIComponent(p.blId || '') + '" target="_blank" rel="noopener">Open BeatLeader</a></div>';
       else if (can.code === 'mission' || can.code === 'paused') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn" id="accCheck">' + (can.code === 'paused' ? 'Check again' : 'Check my missions') + '</button>' +
@@ -590,7 +594,7 @@
     if (!can.ok && !p.tasks.length) html += chatNudge(p);
     el.innerHTML = html;
     var slot = $('dieSlot');
-    if (slot) { if (!die || !document.body.contains(die.el)) die = new window.CGDice.Die(slot); else slot.replaceWith(die.el); die.el.classList.toggle('disabled', !can.ok); }
+    if (slot) { if (!die || !document.body.contains(die.el)) die = new window.CGDice.Die(slot); else slot.replaceWith(die.el); die.el.classList.toggle('disabled', !can.ok || wkWait); }
     p.tasks.forEach(function (task) { fillTask(task); });
   }
   // After your day's big moment (a clear, a setback, getting out), a link to talk about it in the
@@ -1188,7 +1192,7 @@
   function doRoll(lifeline) {
     var p = me(); if (!p || animating) return;
     animating = true;
-    ['rollBtn', 'mRoll', 'lifeBtn'].forEach(function (id) { var b = $(id); if (b) b.disabled = true; });
+    ['rollBtn', 'mRoll', 'lifeBtn', 'bonusBtn'].forEach(function (id) { var b = $(id); if (b) b.disabled = true; });
     // A lifeline roll checks AccSaber first (so a daily already done isn't wasted), which can take a few seconds.
     var lb = lifeline && $('lifeBtn'); if (lb) lb.textContent = 'Checking…';
     audio();
@@ -1366,6 +1370,27 @@
     var tip = (keepWeekly ? 'Use a lifeline for today\'s roll and keep your weekly bonus saved.' : 'Dailies too hard today? Use a lifeline to roll anyway.') + ' Do both dailies in one day to earn one back.';
     return '<div class="lf"><div class="lf-lbl"><b>Lifelines</b><span class="lf-hearts" role="img" aria-label="' + left + ' of ' + max + ' lifelines left">' + hearts + '</span></div>' +
       (left ? '<button type="button" class="btn ghost small lf-btn" id="lifeBtn" title="' + esc(tip) + '">Roll with one</button>' : '<p class="lf-earn">Do both dailies in one day to earn one back.</p>') + '</div>';
+  }
+  // Saved weekly bonus rolls (AccSaber mode): a second strip row with a pixel star per saved roll and a button
+  // that spends one. Only shown before the day's daily, when the daily is the better way to roll.
+  var STAR = ['....X....', '...XXX...', '...XXX...', 'XXXXXXXXX', '.XXXXXXX.', '..XXXXX..', '..XXXXX..', '.XXX.XXX.', '.XX...XX.'];
+  function bonusStar() {
+    var r = '';
+    STAR.forEach(function (row, y) {
+      row.split('').forEach(function (c, x) {
+        if (c !== 'X') return;
+        var edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (d) { var rr = STAR[y + d[1]]; return !(rr && rr[x + d[0]] === 'X'); });
+        r += '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02" fill="' + (edge ? '#7a5200' : (x === 4 && y === 2) || (x === 3 && y === 4) ? '#fff1b8' : '#ffc83d') + '"/>';
+      });
+    });
+    return '<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">' + r + '</svg>';
+  }
+  function bonusHtml(p) {
+    var n = p.accBonus || 0, stars = '';
+    if (!n) return '';
+    for (var i = 0; i < Math.min(n, 4); i++) stars += '<span class="lf-h lf-star">' + bonusStar() + '</span>';
+    return '<div class="lf lf-next"><div class="lf-lbl"><b>' + (n > 1 ? 'Bonus rolls' : 'Bonus roll') + '</b><span class="lf-hearts" role="img" aria-label="' + n + ' weekly bonus roll' + (n > 1 ? 's' : '') + ' saved">' + stars + (n > 4 ? '<span class="lf-more">+' + (n - 4) + '</span>' : '') + '</span></div>' +
+      '<button type="button" class="btn ghost small lf-btn" id="bonusBtn" title="Roll your saved weekly bonus now. Finish a daily mission instead and it stays saved.">Use bonus</button></div>';
   }
   // Using a lifeline: the last full heart flashes, swells and bursts into its pixels, leaving the empty outline.
   function shatterHeart() {
@@ -3443,6 +3468,11 @@
       var egg = e.target.closest('.board-svg .egg'); if (egg && !animating) { doEgg(egg); return; }
       var bdg = e.target.closest('[data-badges]'); if (bdg) { e.preventDefault(); openBadges(bdg.getAttribute('data-badges')); return; }
       if (e.target.closest('#rollBtn') || e.target.closest('#mRoll')) { doRoll(); return; }
+      if (e.target.closest('#bonusBtn')) {
+        // Spending the weekly bonus before the daily asks first: the daily would roll and keep it saved.
+        if (confirm('Use your weekly bonus roll now? If you finish a daily mission instead, it stays saved for another day.')) doRoll();
+        return;
+      }
       if (e.target.closest('#lifeBtn')) {
         // A lifeline is worth as much as a route pick, so it asks first (it sits right under Open AccSaber).
         var lp = me(), lleft = lp ? E.lifeLeft(lp) : 0;
