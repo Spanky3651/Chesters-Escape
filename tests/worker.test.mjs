@@ -727,11 +727,11 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
   await g.accRefresh({ force: true });
   clock = Date.UTC(2026, 11, 1, 4); E.startGame(g.state, clock); g.meta.nextCutoff = E.nextCutoff(g.state.settings, clock + 1000);
-  g.meta.push = [{ uid: '1', endpoint: 'e1' }, { uid: '2', endpoint: 'e2' }];
+  g.meta.push = [{ uid: '1', endpoint: 'e1', tz: 'America/New_York' }, { uid: '2', endpoint: 'e2' }];
   const sent = []; g.pushTo = async (subs, msg) => { sent.push({ to: subs.map((x) => x.uid).join(), ...msg }); return { sent: subs.length, failed: 0 }; };
   const t = g.state.title;
   clock += 3600e3; ACC.daily.bl1 = 11; await g.accRefresh({ force: true });
-  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['1', 'Daily mission found in ' + t, 'Your roll is unlocked. Roll your d4.']], 'background daily push: ' + JSON.stringify(sent));
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['1', 'Daily mission found in ' + t, 'Your roll is unlocked. Roll before 11 PM or it\'s gone.']], 'background daily push: ' + JSON.stringify(sent));
   sent.length = 0; clock += 3600e3; ACC.daily.bl2 = 6; g.accAt = 0;
   const r = await g.act(U('2'), 'verify', {});
   assert(r.result.acc.daily && !sent.length, 'own check finds it with no push: ' + JSON.stringify(sent));

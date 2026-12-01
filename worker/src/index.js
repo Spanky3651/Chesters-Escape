@@ -1824,7 +1824,7 @@ export class Game extends DurableObject {
       let msg = null;
       if (e.t === 'mission') {
         if (opts.cutoff || e.pid === opts.by || p.rolledDay === s.day || !E.canRoll(s, e.pid).ok) continue;
-        msg = { title: 'Daily mission found', body: 'Your roll is unlocked. Roll your d4.', tag: 'mission-' + e.day };
+        msg = { title: 'Daily mission found', body: 'Your roll is unlocked. Roll before the day turns over or it\'s gone.', tag: 'mission-' + e.day, cut: this.meta.nextCutoff };
       } else if (e.t === 'weekly' && !e.host) {
         msg = { title: 'Weekly bonus roll saved', body: 'You finished a weekly mission. Use the bonus roll any day this game.', tag: 'weekly-' + E.accWeek(e.at) };
       } else if (e.t === 'lifeline-back') {
@@ -1842,7 +1842,14 @@ export class Game extends DurableObject {
       const subs = (this.meta.push || []).filter((x) => x.uid === m.uid);
       if (!subs.length) continue;
       if (left.length || !this.take(subs.length)) { left.push(m); continue; }
-      await this.pushTo(subs, { title: m.title, body: m.body, tag: m.tag });
+      if (!m.cut) { await this.pushTo(subs, { title: m.title, body: m.body, tag: m.tag }); continue; }
+      // The daily push names the reset in each device's own time ("Roll before 11 PM or it's gone.").
+      const byTz = {};
+      for (const x of subs) (byTz[validZone(x.tz) || E.DEFAULTS.timeZone] = byTz[validZone(x.tz) || E.DEFAULTS.timeZone] || []).push(x);
+      for (const tz of Object.keys(byTz)) {
+        let at = ''; try { at = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(m.cut)).replace(':00', ''); } catch { at = ''; }
+        await this.pushTo(byTz[tz], { title: m.title, body: at ? 'Your roll is unlocked. Roll before ' + at + ' or it\'s gone.' : m.body, tag: m.tag });
+      }
     }
     if (left.length) this.meta.accPushQ = left; else delete this.meta.accPushQ;
     this.dirty = true;
