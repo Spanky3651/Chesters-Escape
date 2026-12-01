@@ -1109,6 +1109,31 @@
     return changes;
   }
 
+  // ---- "seen once" flags kept on the player's account -------------------------------------------
+  // The popups that show once (How to play, While you were away, a score reveal, a new badge, the map
+  // swap notice, the finale) remember they were shown in the browser. The game server keeps a copy per
+  // player too, so a popup seen on the phone isn't shown again on the PC. Only these keys are kept.
+  var SEEN_KEY = /^cg\.(?:(?:seen|rev|finale)\.[A-Za-z0-9_-]{1,40}|swap\.[A-Za-z0-9_-]{1,40}\.[A-Za-z0-9_.-]{1,40}|badges\.[A-Za-z0-9_-]{1,40}\.[A-Za-z0-9_-]{1,40}|seenHow(?:\.acc)?)$/;
+  function seenKeyOk(k) { return typeof k === 'string' && SEEN_KEY.test(k); }
+  // Two saved values of the same key (strings as stored, or null): the one that has seen more. Never goes back.
+  function mergeSeen(k, a, b) {
+    a = a == null || a === '' ? null : String(a); b = b == null || b === '' ? null : String(b);
+    if (a === null || b === null) return a === null ? b : a;
+    if (a === b) return a;
+    if (/^cg\.(?:finale|swap|seenHow)/.test(k)) return a === '1' || b === '1' ? '1' : a;
+    var pa = null, pb = null; try { pa = JSON.parse(a); } catch (e) {} try { pb = JSON.parse(b); } catch (e) {}
+    if (!pa || typeof pa !== 'object') return pb && typeof pb === 'object' ? b : a;
+    if (!pb || typeof pb !== 'object') return a;
+    var n = function (v) { v = Number(v); return isFinite(v) ? v : 0; };
+    if (/^cg\.seen\./.test(k)) return n(pb.id) > n(pa.id) || (n(pb.id) === n(pa.id) && n(pb.at) > n(pa.at)) ? b : a;
+    if (/^cg\.rev\./.test(k)) return JSON.stringify({ id: Math.max(n(pa.id), n(pb.id)), imp: Math.max(n(pa.imp), n(pb.imp)) });
+    if (/^cg\.badges\./.test(k) && Array.isArray(pa) && Array.isArray(pb)) {
+      var ids = pa.slice(); pb.forEach(function (x) { if (ids.indexOf(x) < 0) ids.push(x); });
+      return JSON.stringify(ids);
+    }
+    return a;
+  }
+
   var E = {
     VERSION: VERSION, makeUpShortDay: makeUpShortDay, swapMaps: swapMaps, DEFAULTS: DEFAULTS,
     createGame: createGame, swapCards: swapCards, sameCards: sameCards, addPlayer: addPlayer, removePlayer: removePlayer, clearPlayers: clearPlayers, react: react, reactor: reactor, REACTIONS: REACTIONS, LEGACY_REACTIONS: LEGACY_REACTIONS, signupsOpen: signupsOpen, isHidden: isHidden, hide: hide, reveal: reveal, chooseRoute: chooseRoute,
@@ -1118,7 +1143,8 @@
     routeOf: routeOf, spaceAt: spaceAt, progress: progress, remaining: remaining, sameTrack: sameTrack, sameTrackLeft: sameTrackLeft, passedOver: passedOver, exitIndex: exitIndex,
     cardById: cardById, publicState: publicState, allMapKeys: allMapKeys, checkBoard: checkBoard,
     nextCutoff: nextCutoff, shuffle: shuffle, clone: clone, startGame: startGame, upgradeBonus: upgradeBonus,
-    endGame: endGame, ranking: ranking, hallEntry: hallEntry, tallyOf: tallyOf, foldEvent: foldEvent, addToHall: addToHall, hallTotals: hallTotals, UNDOABLE: UNDOABLE, hostLabel: hostLabel, positionsBefore: positionsBefore, lastAtDayStart: lastAtDayStart, sharePlaces: sharePlaces, reminderFor: reminderFor, localHour: localHour, remindHour: remindHour, reminderTime: reminderTime
+    endGame: endGame, ranking: ranking, hallEntry: hallEntry, tallyOf: tallyOf, foldEvent: foldEvent, addToHall: addToHall, hallTotals: hallTotals, UNDOABLE: UNDOABLE, hostLabel: hostLabel, positionsBefore: positionsBefore, lastAtDayStart: lastAtDayStart, sharePlaces: sharePlaces, reminderFor: reminderFor, localHour: localHour, remindHour: remindHour, reminderTime: reminderTime,
+    seenKeyOk: seenKeyOk, mergeSeen: mergeSeen
   };
   root.CGEngine = E;
   if (typeof module !== 'undefined' && module.exports) module.exports = E;

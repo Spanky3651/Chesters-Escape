@@ -193,10 +193,18 @@ const STORE = {
   'cg.clan': 'device',           // last clan picked on the switcher
   'cg.demo.v1': 'device',        // the demo game (the demo store)
   'cg.bs.': 'device',            // BeatSaver map details by key
+  'cg.base': 'device',           // this game's first-visit marks, never sent to the account
   'cg.designer.work': 'device', 'cg.designer.board': 'device', 'cg.designer.board.': 'device', 'cg.designer.work.': 'device', 'cg.designer.cards': 'device',
   'cg.rev.': 'game', 'cg.badges.': 'game', 'cg.finale.': 'game', 'cg.seen.': 'game', 'cg.swap.': 'game',   // this game's moments
   'cg.seenHow': 'mode'           // How to play shown once: map games and AccSaber games each have their own
 };
+// Every "seen once" key (per game or mode) is also kept on the player's account: it has to pass E.seenKeyOk
+// (the Worker refuses the rest) and have a merge rule in E.mergeSeen.
+{
+  const E = require('../docs/js/engine.js');
+  const sample = { 'cg.rev.': 'cg.rev.gabc', 'cg.badges.': 'cg.badges.gabc.d1', 'cg.finale.': 'cg.finale.gabc', 'cg.seen.': 'cg.seen.gabc', 'cg.swap.': 'cg.swap.gabc.2026-11-01', 'cg.seenHow': 'cg.seenHow' };
+  for (const [k, kind] of Object.entries(STORE)) if (kind !== 'device') need(sample[k] && E.seenKeyOk(sample[k]), 'tests/playbook.test.js', '"' + k + '" is a seen-once key: add it to E.seenKeyOk and E.mergeSeen in engine.js, and to the sample here');
+}
 const lit = (src) => {   // string literals, skipping comments and regex literals
   const out = []; let i = 0, prev = '';
   while (i < src.length) {

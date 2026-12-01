@@ -1478,15 +1478,19 @@
 
   // ---- score reveal ------------------------------------------------------------------------
   // Your cleared map, big: the cover, the accuracy counting up, then the rank letter slams down.
-  // Shown once per clear (and again for a new personal best), remembered in this browser.
+  // Shown once per clear (and again for a new personal best), remembered in this browser and on the account.
+  // A "seen once" flag changed: the account keeps a copy so the player's other devices don't show it again.
+  function shareSeen(k, now) { if (store && store.shareSeen) store.shareSeen(k, now); }
+  // `on`: only the first-visit mark (nothing shown), kept on this device; off: something was shown, share it.
+  function seenBase(k, on) { if (store && store.seenBase) store.seenBase(k, on); }
   function revKey() { return 'cg.rev.' + st().id; }
   function revRead() { try { return JSON.parse(localStorage.getItem(revKey()) || 'null'); } catch (e) { return null; } }
-  function revWrite(r) { try { localStorage.setItem(revKey(), JSON.stringify(r)); } catch (e) {} }
+  function revWrite(r, base) { try { localStorage.setItem(revKey(), JSON.stringify(r)); } catch (e) {} seenBase(revKey(), !!base); if (!base) shareSeen(revKey()); }
   function pendingReveals() {
     var s = st(), mine = me(); if (!s || !mine) return [];
     var list = s.events.filter(function (e) { return e.t === 'cleared' && e.pid === mine.id; });
     var r = revRead();
-    if (!r) { r = { id: 0, imp: 0 }; list.forEach(function (e) { r.id = Math.max(r.id, e.id); r.imp = Math.max(r.imp, (e.proof && e.proof.improvedAt) || 0); }); revWrite(r); return []; }
+    if (!r) { r = { id: 0, imp: 0 }; list.forEach(function (e) { r.id = Math.max(r.id, e.id); r.imp = Math.max(r.imp, (e.proof && e.proof.improvedAt) || 0); }); revWrite(r, true); return []; }
     return list.filter(function (e) { return e.id > r.id || ((e.proof && e.proof.improvedAt) || 0) > r.imp; });
   }
   function markRevealed(evs) {
@@ -1600,7 +1604,8 @@
     // The seen list only grows: a badge that drops off and comes back later isn't announced again.
     var ids = (had || []).slice(); list.forEach(function (b) { if (ids.indexOf(b.id) < 0) ids.push(b.id); });
     try { localStorage.setItem(k, JSON.stringify(ids)); } catch (e) {}
-    if (!had) return;
+    if (!had) { seenBase(k, true); return; }
+    if (ids.length > had.length) { seenBase(k, false); shareSeen(k); }
     var fresh = list.filter(function (b) { return had.indexOf(b.id) < 0; });
     if (!fresh.length) return;
     var b = fresh[fresh.length - 1];
@@ -2055,6 +2060,7 @@
     var s = st(), t = theme(), fin = s.final || E.ranking(s);
     track('finale');
     try { localStorage.setItem('cg.finale.' + s.id, '1'); } catch (e) {}
+    shareSeen('cg.finale.' + s.id);
     var line = function (r) { return r.escaped ? fw().Did + ' day ' + r.day : r.left + ' to go'; };
     var podium = [fin[1], fin[0], fin[2]].map(function (r, i) {
       if (!r) return '<div class="pod empty"></div>';
@@ -2091,14 +2097,15 @@
   }
 
   // ---- while you were away ---------------------------------------------------------------------
-  // Remembers the last event you saw (per game, in this browser) and sums up what changed since.
+  // Remembers the last event you saw (per game, in this browser and on the account) and sums up what changed since.
   function seenKey() { return 'cg.seen.' + st().id; }
   function readSeen() { try { return JSON.parse(localStorage.getItem(seenKey()) || 'null'); } catch (e) { return null; } }
   function myPlace() { var r = store.me && E.ranking(st()).filter(function (x) { return x.pid === store.me; })[0]; return r ? r.place : null; }
-  function writeSeen() {
+  function writeSeen(now) {
     var s = st(); if (!s) return;
     var last = s.events.length ? s.events[s.events.length - 1].id : 0;
     try { localStorage.setItem(seenKey(), JSON.stringify({ id: last, at: Date.now(), day: s.day, place: myPlace() })); } catch (e) {}
+    shareSeen(seenKey(), now);   // `now`: the page is going away, send it before it closes
   }
   function agoShort(ms) { var m = Math.round(ms / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; }
   function agoText(ms) {
@@ -2337,7 +2344,7 @@
   var STUDIO_BTN = function () { return '<a class="btn ghost studio-btn kick" id="plStudio" target="_blank" rel="noopener" href="' + STUDIO_HOME + '" aria-disabled="true" title="Open these maps in Playlist Studio">' + STUDIO_LOGO + '<span>Playlist <b>Studio</b></span></a>'; };
 
   // ---- new map list notice ---------------------------------------------------------------------
-  // Once per swap per device, for players who were in the game when the maps changed (and the
+  // Once per swap (per account when signed in), for players who were in the game when the maps changed (and the
   // host): what changed, their own open map if it moved, and the new playlist.
   function swapSeenKey(s) { return 'cg.swap.' + s.id + '.' + s.mapSwap.id; }
   function maybeSwap(then) {
@@ -2346,6 +2353,7 @@
     var me = store.me && s.players[store.me];
     if (!(me && (me.joinedAt || 0) < w.at) && !store.isHost) return false;
     try { if (localStorage.getItem(swapSeenKey(s))) return false; localStorage.setItem(swapSeenKey(s), '1'); } catch (e) { return false; }
+    shareSeen(swapSeenKey(s));
     var mine = (me && w.changes && w.changes[me.id]) || [];
     var open = {}; if (me) me.tasks.forEach(function (t) { open[t.id] = 1; });
     var bsr = function (keys) { return keys.map(function (k) { return '<span class="sw-name" data-k="' + esc(k) + '">!bsr ' + esc(k) + '</span>'; }).join(' or '); };
@@ -3793,6 +3801,7 @@
     setInterval(tickCountdowns, 1000);
     // AccSaber games play differently, so their How to play has its own seen flag and shows once even to returning players.
     var howKey = 'cg.seenHow' + (st() && E.isAcc(st()) ? '.acc' : ''), seen = false; try { seen = localStorage.getItem(howKey) === '1'; localStorage.setItem(howKey, '1'); } catch (e) {}
+    if (!seen) shareSeen(howKey);
     var prevSeen = readSeen(), pend = pendingReveals();
     var rest = function () {
       if (maybeFinale()) return;
@@ -3804,8 +3813,8 @@
     setInterval(applyDusk, 30000);
     scuffleSoon();
     writeSeen();
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') writeSeen(); });
-    window.addEventListener('pagehide', writeSeen);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') writeSeen(true); });
+    window.addEventListener('pagehide', function () { writeSeen(true); });
   }).catch(function (e) {
     if (e === 'gated') return;
     document.body.classList.remove('booting');

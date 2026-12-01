@@ -344,7 +344,68 @@
   LiveStore.prototype.logout = function () { setToken(''); location.reload(); };
   LiveStore.prototype.load = function () {
     var self = this;
-    return this._fetch('/api/state').then(function (r) { if (r.hidden) { location.reload(); return new Promise(function () {}); } self._apply(r); return self.state; });
+    return this._fetch('/api/state').then(function (r) { if (r.hidden) { location.reload(); return new Promise(function () {}); } self._apply(r); try { self._takeSeen(r.seen); } catch (e) {} return self.state; });
+  };
+  // Popups already seen (How to play, While you were away, score reveals, badges, the map swap notice, the finale)
+  // live in this browser and on the player's account. On load each key keeps whichever copy has seen more, and
+  // anything this device knows that the account doesn't yet goes up, so the other device won't show it again.
+  // A first visit to a game on a device marks the clears and badges already there as seen without showing them
+  // (so a new device doesn't replay the whole game). Those keys stay on this device until a real reveal or badge
+  // is shown here, so they never hide something the player's other device hasn't shown yet.
+  var BASE_KEY = 'cg.base';
+  function baseKeys() { try { var l = JSON.parse(localStorage.getItem(BASE_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  LiveStore.prototype.seenBase = function (k, on) {
+    var l = baseKeys(), i = l.indexOf(k);
+    if (on && i < 0) l.push(k); else if (!on && i >= 0) l.splice(i, 1); else return;
+    try { localStorage.setItem(BASE_KEY, JSON.stringify(l.slice(-100))); } catch (e) {}
+  };
+  // This game's keys (and How to play's), the only ones a page sends or takes.
+  LiveStore.prototype._seenMine = function (k) {
+    var gid = this.state && this.state.id;
+    return E.seenKeyOk(k) && (/^cg\.seenHow/.test(k) || !!(gid && k.split('.')[2] === gid));
+  };
+  LiveStore.prototype._takeSeen = function (srv) {
+    if (!srv || typeof srv !== 'object' || !E.mergeSeen) return;
+    var self = this, keys = Object.keys(srv), up = [], base = baseKeys();
+    try {
+      for (var i = 0; i < localStorage.length; i++) { var lk = localStorage.key(i); if (lk && keys.indexOf(lk) < 0) keys.push(lk); }
+    } catch (e) { return; }
+    keys.forEach(function (k) {
+      if (!self._seenMine(k)) return;
+      var mine = null; try { mine = localStorage.getItem(k); } catch (e) { return; }
+      var v = E.mergeSeen(k, mine, srv[k]);
+      if (v == null) return;
+      if (v !== mine) { try { localStorage.setItem(k, v); } catch (e) {} }
+      if (v !== srv[k] && base.indexOf(k) < 0) up.push(k);
+    });
+    if (up.length) this.shareSeen(up);
+  };
+  // Send what this device just marked as seen. Batched for a couple of seconds; `now` sends at once (the page is
+  // closing), with keepalive so the send survives it. A failed send is fine: the next page load sends it again.
+  LiveStore.prototype.shareSeen = function (keys, now) {
+    var self = this; self._seenOut = self._seenOut || {};
+    [].concat(keys || []).forEach(function (k) { if (self._seenMine(k)) self._seenOut[k] = 1; });
+    clearTimeout(self._seenT);
+    if (now) self._flushSeen(); else self._seenT = setTimeout(function () { self._flushSeen(); }, 2000);
+  };
+  // Skips what was already sent from this page: a "while you were away" mark with no new events goes again only
+  // after 15 minutes (its time feeds "You were gone ..."), so hiding and showing the tab doesn't send every time.
+  LiveStore.prototype._seenSame = function (k, v) {
+    var was = (this._seenSent || {})[k]; if (!was) return false;
+    if (was.v === v) return true;
+    if (!/^cg\.seen\./.test(k)) return false;
+    try { var a = JSON.parse(was.v), b = JSON.parse(v); return a.id === b.id && a.day === b.day && a.place === b.place && Date.now() - was.t < 15 * 60000; } catch (e) { return false; }
+  };
+  LiveStore.prototype._flushSeen = function () {
+    var self = this, base = baseKeys(), ks = Object.keys(self._seenOut || {}).filter(function (k) { return base.indexOf(k) < 0; });
+    self._seenOut = {}; clearTimeout(self._seenT); self._seenSent = self._seenSent || {};
+    for (var i = 0; i < ks.length; i += 20) {
+      var flags = {}, any = false;
+      ks.slice(i, i + 20).forEach(function (k) {
+        try { var v = localStorage.getItem(k); if (v != null && !self._seenSame(k, v)) { flags[k] = v; any = true; self._seenSent[k] = { v: v, t: Date.now() }; } } catch (e) {}
+      });
+      if (any) self._fetch('/api/seen', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ flags: flags }) }).catch(function () {});
+    }
   };
   LiveStore.prototype._apply = function (r) {
     if (r.state) { this.state = r.state; this._seq = r.state.seq; }

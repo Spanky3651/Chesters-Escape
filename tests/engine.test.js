@@ -654,5 +654,27 @@ console.log('all engine tests passed');
   assert.strictEqual(E.lastAtDayStart(s, day2.id), null, 'a tie for last (two still at the start) gives nobody the flag');
   console.log('comeback by route share ok');
 }
+// "Seen once" flags kept on the account: each key keeps whichever copy has seen more, never going back.
+{
+  const M = E.mergeSeen;
+  assert(E.seenKeyOk('cg.seen.gmhx1') && E.seenKeyOk('cg.rev.gmhx1') && E.seenKeyOk('cg.finale.gmhx1'));
+  assert(E.seenKeyOk('cg.swap.gmhx1.2026-11-01') && E.seenKeyOk('cg.badges.gmhx1.d123') && E.seenKeyOk('cg.seenHow') && E.seenKeyOk('cg.seenHow.acc'));
+  ['cg.token', 'cg.clan', 'cg.muted', 'cg.demo.v1', 'cg.seen.', 'cg.seenHow.map', 'cg.seen.a/b', 'x.cg.seen.g1', 7, null].forEach((k) => assert(!E.seenKeyOk(k), 'not a seen key: ' + k));
+  const seen = (id, at) => JSON.stringify({ id, at, day: 2, place: 3 });
+  assert.strictEqual(M('cg.seen.g', seen(40, 5), seen(50, 1)), seen(50, 1), 'the later event wins');
+  assert.strictEqual(M('cg.seen.g', seen(50, 9), seen(40, 99)), seen(50, 9), 'an older device never takes it back');
+  assert.strictEqual(M('cg.seen.g', seen(50, 1), seen(50, 9)), seen(50, 9), 'same event: the later look');
+  assert.strictEqual(M('cg.seen.g', null, seen(1, 1)), seen(1, 1));
+  assert.strictEqual(M('cg.seen.g', seen(1, 1), undefined), seen(1, 1));
+  assert.strictEqual(M('cg.seen.g', 'junk', seen(3, 3)), seen(3, 3), 'a broken copy loses');
+  assert.deepStrictEqual(JSON.parse(M('cg.rev.g', '{"id":9,"imp":100}', '{"id":12,"imp":50}')), { id: 12, imp: 100 }, 'score reveals: the most seen of each');
+  assert.deepStrictEqual(JSON.parse(M('cg.badges.g.d1', '["a","b"]', '["b","c"]')), ['a', 'b', 'c'], 'badges: both lists');
+  assert.strictEqual(M('cg.finale.g', null, '1'), '1');
+  assert.strictEqual(M('cg.swap.g.s1', '1', '0'), '1', 'once seen stays seen');
+  assert.strictEqual(M('cg.seenHow.acc', '', '1'), '1');
+  assert.strictEqual(M('cg.seenHow', null, null), null);
+  console.log('seen flags merge ok');
+}
 require('./themes.test.js');
 require('./playbook.test.js');
+require('./seen.test.js');

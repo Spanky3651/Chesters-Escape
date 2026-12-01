@@ -516,6 +516,21 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert.strictEqual((await get('4')).status, 403);
   ok('only the host can read the sign-in log');
 }
+{
+  // /api/seen over HTTP: signed in only, the page's origin allowed, kept per clan game
+  const w = await world();
+  const tok = (await (await W.fetch(new Request('https://api.test/dev/login?id=7&clans=genx'), w.env)).json()).token;
+  const post = (t, body) => W.fetch(new Request('https://api.test/api/seen?clan=genx', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json', origin: 'https://beatsabergames.com' }, t ? { authorization: 'Bearer ' + t } : {}), body: JSON.stringify(body) }), w.env);
+  assert.strictEqual((await post('', { flags: { 'cg.seenHow': '1' } })).status, 401, 'signed out: refused');
+  const res = await post(tok, { flags: { 'cg.seenHow': '1', 'cg.token': 'x' } });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.headers.get('access-control-allow-origin'), 'https://beatsabergames.com');
+  assert.deepStrictEqual(await w.games.main.seenFlags({ id: '7' }), { 'cg.seenHow': '1' });
+  assert.deepStrictEqual(await w.games.beaters.seenFlags({ id: '7' }), {}, 'the other clan game keeps its own');
+  const pre = await W.fetch(new Request('https://api.test/api/seen', { method: 'OPTIONS', headers: { origin: 'https://beatsabergames.com' } }), w.env);
+  assert(/content-type/.test(pre.headers.get('access-control-allow-headers')), 'the keepalive send passes its preflight');
+  ok('/api/seen: signed in only, CORS, per clan game');
+}
 // ---------------------------------------------------------------------------
 // Discord posts and roll reminders in every theme and mode (the playbook's wording checks): no other family's
 // character, no maps in AccSaber games, the goal reads after "the", the theme's own picture, and reminders name the game.
@@ -819,5 +834,33 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   g.state.settings.missionPush = false; g.state.settings.remindHour = 19;
   assert.strictEqual(g.pushTestBody(U('1'), sub), 'This device will remind you at 7 PM when your roll or daily mission is waiting.');
   ok('notifications-on push text follows the host switches');
+}
+// "Seen once" flags on the account: first load brings them, saves merge, junk is ignored, the game state is untouched
+{
+  const g = await setup();
+  const before = JSON.stringify(g.state);
+  const gid = g.state.id, k = 'cg.seen.' + gid;
+  const first = await g.getState(U('1'), -1);
+  assert.deepStrictEqual(first.seen, {}, 'nothing saved yet');
+  await g.saveSeen(U('1'), { [k]: JSON.stringify({ id: 50, at: 1 }), 'cg.seenHow.acc': '1', 'cg.token': 'x', ['cg.badges.' + gid + '.d1']: '["a"]' });
+  await g.saveSeen(U('1'), { [k]: JSON.stringify({ id: 40, at: 9 }), ['cg.badges.' + gid + '.d1']: '["b"]' });   // an older device
+  const f = (await g.getState(U('1'), -1)).seen;
+  assert.strictEqual(JSON.parse(f[k]).id, 50, 'an older device does not take it back');
+  assert.deepStrictEqual(JSON.parse(f['cg.badges.' + gid + '.d1']), ['a', 'b']);
+  assert.strictEqual(f['cg.seenHow.acc'], '1');
+  assert(!('cg.token' in f), 'only seen keys are kept');
+  assert.deepStrictEqual((await g.getState(U('2'), -1)).seen, {}, 'each player has their own');
+  assert.strictEqual((await g.getState(U('1'), g.state.seq)).seen, undefined, 'polls do not carry them');
+  assert.strictEqual((await g.getState(U('1'), 0)).seen, undefined);
+  for (const bad of [null, 'x', [1], { [k]: 5 }, { [k]: 'x'.repeat(2001) }]) assert.deepStrictEqual(await g.saveSeen(U('1'), bad), bad && typeof bad === 'object' && !Array.isArray(bad) ? { ok: true } : { ok: false });
+  assert.strictEqual(JSON.parse((await g.getState(U('1'), -1)).seen[k]).id, 50, 'junk changed nothing');
+  const many = {}; for (let i = 0; i < 70; i++) many['cg.finale.g' + i] = '1';
+  for (let i = 0; i < 70; i += 20) await g.saveSeen(U('1'), Object.fromEntries(Object.entries(many).slice(i, i + 20)));
+  const kept = (await g.getState(U('1'), -1)).seen;
+  assert.strictEqual(Object.keys(kept).length, 61, 'at most 60 kept, plus How to play');
+  assert(kept['cg.finale.g69'] && !kept[k], 'the oldest go first');
+  assert.strictEqual(kept['cg.seenHow.acc'], '1', 'How to play is never dropped');
+  assert.strictEqual(JSON.stringify(g.state), before, 'the game state is untouched');
+  ok('seen flags on the account');
 }
 console.log('worker timing tests passed');

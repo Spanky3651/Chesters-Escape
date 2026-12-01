@@ -317,6 +317,12 @@ export default {
         if (!user || !user.isHost) return json(env, req, { error: 'Only the host can see this.' }, 403);
         return json(env, req, await gameStub(env, user.clan).signinLog(user));
       }
+      // The popups a player has already seen, kept on their account so another device doesn't show them again.
+      if (url.pathname === '/api/seen' && req.method === 'POST') {
+        if (!user) return json(env, req, { error: 'Sign in with Discord first.' }, 401);
+        const body = await req.json().catch(() => ({}));
+        return json(env, req, await gameStub(env, user.clan).saveSeen(user, body.flags));
+      }
       if (url.pathname.startsWith('/api/push/') && req.method === 'POST') {
         if (!user) return json(env, req, { error: 'Sign in with Discord first.' }, 401);
         const body = await req.json().catch(() => ({}));
@@ -1113,12 +1119,40 @@ export class Game extends DurableObject {
     const chat = await this.chatLink();
     if (this.dirty) { this.dirty = false; await this.save(); }
     if (since === s.seq) return { state: null, me, canPlay, online: this.onlineNow(), chat };
+    // The first load also brings the popups this player has seen on their other devices.
+    const seen = since === -1 ? await this.seenFlags(user) : undefined;
     const out = { state: E.publicState(s), me, canPlay, isHost: !!user.isHost, user: { id: user.id, name: user.name, avatar: user.avatar }, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), chat };
     out.accClan = this.accClanWant() ? this.clan().accClanName : '';
     out.accClanSlug = this.accClanWant();   // the Missions button opens this clan's missions tab
     out.asked = this.joinAsks().some((x) => x.id === String(user.id));
+    if (seen) out.seen = seen;
     if (user && user.isHost) { out.joinAsks = this.joinAsks(); out.access = this.access(); out.discord = this.discordInfo(); out.undo = this.undoInfo(); out.hostOut = this.hostOut(user); out.invisible = this.invisible(user); }
     return out;
+  }
+
+  // "Seen once" flags per Discord account (How to play, While you were away, score reveals, badges, the map swap
+  // notice, the finale). Kept apart from the game state: nothing here changes the game. A device sends what it
+  // marked; each key keeps whichever value has seen more (E.mergeSeen), so two devices never undo each other.
+  // (Not the same as seen(pid) and seenAt below, which track who is online.)
+  async seenFlags(user) {
+    try { const f = await this.ctx.storage.get('seen:' + user.id); return f && typeof f === 'object' ? f : {}; } catch { return {}; }
+  }
+  async saveSeen(user, flags) {
+    if (!flags || typeof flags !== 'object' || Array.isArray(flags)) return { ok: false };
+    const keys = Object.keys(flags).filter((k) => E.seenKeyOk(k) && typeof flags[k] === 'string' && flags[k].length <= 2000).slice(0, 20);
+    if (!keys.length) return { ok: true };
+    const cur = await this.seenFlags(user);
+    let changed = false;
+    for (const k of keys) {
+      const v = E.mergeSeen(k, cur[k], flags[k]);
+      if (v !== cur[k]) { delete cur[k]; cur[k] = v; changed = true; }
+    }
+    if (!changed) return { ok: true };
+    // Old games' keys pile up: keep the 60 most recently changed. How to play is for every game, so it stays.
+    const all = Object.keys(cur).filter((k) => !/^cg\.seenHow/.test(k));
+    for (const k of all.slice(0, Math.max(0, all.length - 60))) delete cur[k];
+    await this.ctx.storage.put('seen:' + user.id, cur);
+    return { ok: true };
   }
 
   // Every action goes through here so a join that gets turned away is logged for the host (Host tools, Today, Sign-in problems).
