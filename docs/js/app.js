@@ -713,7 +713,60 @@
   }
 
   // ---- feed --------------------------------------------------------------------
-  var ICON = { rest: '🛡️', roll: '🎲', land: '📍', task: '🎵', card: '🃏', move: '➡️', skip: '⏸️', start: '↩️', warp: '🌀', cleared: '✅', claim: '📨', 'claim-rejected': '❌', 'lost-turn': '💤', escaped: '🎉', route: '🧭', join: '👋', shield: '🛡️', 'shield-used': '🛡️', again: '🎲', overshoot: '🎯', 'gate-closed': '🔒', 'host-move': '🧹', 'host-reset': '🧹', reshuffle: '🔀', begin: '🏁', pass: '⚡', mission: '✅', weekly: '⭐', 'lifeline-back': '🛟', paused: '⏸️', unpaused: '▶️' };
+  // Thread icons: drawn line icons tinted by how the moment went (green good, the theme's setback color, gold for your move, grey for info).
+  // Theme moments use the icon for what happened (pushed back, sat out); the theme's own name stays in the text.
+  var FG = {
+    clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m8.5 13 2.5 2.5 4.5-5"/>',
+    star: '<path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
+    pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/>',
+    sign: '<path d="M12 21V3"/><path d="M12 6h6.5l2 2-2 2H12"/><path d="M12 12H5.5l-2 2 2 2H12"/>',
+    join: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
+    note: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="m7.5 9.5 4.5 4.5 4.5-4.5"/>',
+    card: '<rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="m12 8.5 1.3 2.6 2.7.4-2 1.9.5 2.8-2.5-1.3-2.5 1.3.5-2.8-2-1.9 2.7-.4z"/>',
+    back: '<path d="M19 12H6"/><path d="m11 6-6 6 6 6"/>',
+    ahead: '<path d="M5 12h13"/><path d="m13 6 6 6-6 6"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
+    wait: '<path d="M7 3.5h10M7 20.5h10"/><path d="M8 3.5c0 4 4 5.5 4 8.5s-4 4.5-4 8.5M16 3.5c0 4-4 5.5-4 8.5s4 4.5 4 8.5"/>',
+    music: '<path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+    home: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 3.5V8h4.5"/>',
+    swirl: '<path d="M12 12a1.5 1.5 0 1 1 1.5 1.5A3 3 0 0 1 10.5 10.5 4.5 4.5 0 0 1 15 6a6 6 0 0 1 6 6"/><path d="M21 12a9 9 0 0 1-15.5 6.2"/><path d="M3 12a9 9 0 0 1 3-6.7"/>',
+    send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
+    no: '<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>',
+    shield: '<path d="M12 21s7-3.2 7-9V5.5L12 3 5 5.5V12c0 5.8 7 9 7 9z"/>',
+    safe: '<path d="M12 21s7-3.2 7-9V5.5L12 3 5 5.5V12c0 5.8 7 9 7 9z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+    target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle class="pip" cx="12" cy="12" r="1.2"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    host: '<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17v3h3l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.6 2.6-2.5-.5-.5-2.5z"/>',
+    shuffle: '<path d="M3 7h4c4.5 0 5.5 10 10 10h4"/><path d="M3 17h4c1.8 0 3-1.6 4-3.5M13 10.5c1-1.9 2.2-3.5 4-3.5h4"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
+    bolt: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+    ring: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="m6 6 3.5 3.5M18 6l-3.5 3.5M6 18l3.5-3.5M18 18l-3.5-3.5"/>',
+    pause: '<circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/>',
+    play: '<circle cx="12" cy="12" r="8.5"/><path d="m10 8.5 5 3.5-5 3.5z"/>',
+    map: '<path d="m3.5 6 5.5-2.5 6 2.5 5.5-2.5v14.5L15 20.5l-6-2.5-5.5 2.5z"/><path d="M9 3.5V18M15 6v14.5"/>',
+    gift: '<rect x="4" y="9" width="16" height="11.5" rx="1.5"/><path d="M3 9h18M12 9v11.5"/><path d="M12 9C10 5 6.5 5.5 7.5 8M12 9c2-4 5.5-3.5 4.5-1"/>'
+  };
+  var DIE_PIPS = { 1: [[12, 12]], 2: [[8.5, 8.5], [15.5, 15.5]], 3: [[8, 8], [12, 12], [16, 16]], 4: [[8.5, 8.5], [15.5, 8.5], [8.5, 15.5], [15.5, 15.5]],
+    5: [[8, 8], [16, 8], [12, 12], [8, 16], [16, 16]], 6: [[8.5, 7.5], [15.5, 7.5], [8.5, 12], [15.5, 12], [8.5, 16.5], [15.5, 16.5]] };
+  function fgSvg(inner) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + inner + '</svg>'; }
+  function dieGlyph(n) {
+    var pips = DIE_PIPS[n] || [];
+    return '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/>' + (pips.length ? pips.map(function (q) { return '<circle class="pip" cx="' + q[0] + '" cy="' + q[1] + '" r="1.6"/>'; }).join('') : '<path d="M12 8.5v7M8.5 12h7"/>');
+  }
+  var FEED_G = { mission: 'clip', weekly: 'star', route: 'sign', join: 'join', cleared: 'note', card: 'card', escaped: 'flag', 'lost-turn': 'wait', skip: 'wait',
+    task: 'music', start: 'home', warp: 'swirl', claim: 'send', 'claim-rejected': 'no', shield: 'shield', 'shield-used': 'shield', rest: 'shield', overshoot: 'target',
+    'gate-closed': 'lock', 'host-move': 'host', 'host-reset': 'host', reshuffle: 'shuffle', pass: 'bolt', 'lifeline-back': 'ring', paused: 'pause', unpaused: 'play' };
+  var FEED_GOLD = { roll: 1, again: 1, task: 1, weekly: 1, overshoot: 1 };
+  function feedIcon(e, x) {
+    var s = st(), sp = e.space ? s.board.spaces[e.space] : null, g;
+    if (e.t === 'roll') g = dieGlyph(e.n);
+    else if (e.t === 'again') g = dieGlyph(0);
+    else if (e.t === 'move') g = FG[e.n > 0 ? 'ahead' : 'back'];
+    else if (e.t === 'land') g = FG[sp && sp.type === 'safe' ? 'safe' : 'pin'];
+    else g = FG[FEED_G[e.t]] || '<circle cx="12" cy="12" r="2.5"/>';
+    var tone = FEED_GOLD[e.t] ? 'gold' : x.cls === 'good' ? 'good' : x.cls === 'bad' ? 'bad' : 'info';
+    return '<span class="fi fi-' + tone + '">' + fgSvg(g) + '</span>';
+  }
+  function dayIcon(k) { return '<span class="fi fi-day">' + fgSvg(FG[k]) + '</span>'; }
   function evText(e) {
     var s = st(), t = theme(), sp = e.space ? s.board.spaces[e.space] : null, card = e.card ? E.cardById(s, e.card) : null;
     switch (e.t) {
@@ -837,14 +890,14 @@
       if (shown >= cap) { more = true; break; }
       var e = evs[i];
       if (e.t === 'day') { if (feedMode === 'all') html += '<li class="dayline">Day ' + e.day + ' begins</li>'; continue; }
-      if (e.t === 'begin') { html += '<li class="dayline">🏁 The game starts. Day 1 begins</li>'; continue; }
-      if (e.t === 'maps-swapped') { html += '<li class="dayline">🗺️ The board has a new map list. Every space has a new map, and clears already logged still count</li>'; continue; }
-      if (e.t === 'made-up') { if (e.n) html += '<li class="dayline">🎁 Day ' + e.day + ' was cut short by the clock change, so ' + e.n + (e.n === 1 ? ' player who' : ' players who') + ' didn\'t roll in it ' + (e.n === 1 ? 'gets' : 'get') + ' a bonus roll today' + (store.me && (e.pids || []).indexOf(store.me) >= 0 ? ', including you' : '') + '</li>'; continue; }
+      if (e.t === 'begin') { html += '<li class="dayline"><span>' + dayIcon('flag') + 'The game starts. Day 1 begins</span></li>'; continue; }
+      if (e.t === 'maps-swapped') { html += '<li class="dayline"><span>' + dayIcon('map') + 'The board has a new map list. Every space has a new map, and clears already logged still count</span></li>'; continue; }
+      if (e.t === 'made-up') { if (e.n) html += '<li class="dayline"><span>' + dayIcon('gift') + 'Day ' + e.day + ' was cut short by the clock change, so ' + e.n + (e.n === 1 ? ' player who' : ' players who') + ' didn\'t roll in it ' + (e.n === 1 ? 'gets' : 'get') + ' a bonus roll today' + (store.me && (e.pids || []).indexOf(store.me) >= 0 ? ', including you' : '') + '</span></li>'; continue; }
       if (feedMode === 'me' && e.pid !== store.me) continue;
       var p = s.players[e.pid]; if (e.pid && !p) continue;   // someone who left the game
       var x = evText(e); if (!x) continue;
       var rxh = rxRow(e), nActs = (rxh.match(/class="(rx-add|fd-share)"/g) || []).length;
-      html += '<li data-ev="' + e.id + '"' + (nActs ? ' class="has-acts' + (nActs > 1 ? ' two' : '') + '"' : '') + '><span class="ic" aria-hidden="true">' + (x.icon || ICON[e.t] || '•') + '</span><span>' +
+      html += '<li data-ev="' + e.id + '"' + (nActs ? ' class="has-acts' + (nActs > 1 ? ' two' : '') + '"' : '') + '><span class="ic" aria-hidden="true">' + feedIcon(e, x) + '</span><span>' +
         (feedMode === 'all' && p ? '<span class="who">' + esc(p.name) + '</span> ' : '') +
         '<span class="' + (x.cls || '') + '">' + x.html + '</span> <span class="when">' + (e.pre ? 'sign-up' : 'day ' + e.day) + '</span>' + rxh + '</span></li>';
       shown++;
