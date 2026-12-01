@@ -241,7 +241,7 @@
     var cur = list.filter(function (c) { return c.id === src.clan; })[0] || list[0];
     clanNext = list[(list.indexOf(cur) + 1) % list.length];   // a long press jumps here
     el.hidden = false;
-    el.innerHTML = '<button type="button" class="nav-btn clan-cur" id="clanBtn" aria-haspopup="menu" aria-expanded="false" title="Switch game (press S, press and hold, or right-click, to jump to ' + esc(clanNext.name) + ')">' + clanIcon(cur, 'clan-ic') +
+    el.innerHTML = '<button type="button" class="nav-btn clan-cur" id="clanBtn" aria-haspopup="menu" aria-expanded="false" title="Switch game (press and hold, or right-click, to jump to ' + esc(clanNext.name) + ')">' + clanIcon(cur, 'clan-ic') +
       '<span class="nm">' + esc(cur.name) + '</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
     $('clanPop').innerHTML = '<p class="cp-h">Switch game</p>' + list.map(function (c) {
       var on = c.id === cur.id;
