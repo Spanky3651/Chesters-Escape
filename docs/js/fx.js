@@ -307,12 +307,13 @@
     return o;
   }
 
-  // ---- rivals: who is just ahead and just behind you ---------------------------------------------
+  // ---- rivals: who is just ahead and just behind you on the same route --------------------------
+  // Spaces left only compare on one route: the routes differ in length, so another route's count says nothing.
   function rivals(s, pid) {
     var me = s.players[pid]; if (!me || !me.route || me.finished || s.status !== 'running') return null;
     var mine = E.remaining(s, me), ahead = null, behind = null, tied = [];
     s.order.forEach(function (q) {
-      var p = s.players[q]; if (q === pid || !p.route || p.finished) return;
+      var p = s.players[q]; if (q === pid || p.route !== me.route || p.finished) return;
       var l = E.remaining(s, p);
       if (l < mine && (!ahead || l > ahead.left)) ahead = { pid: q, left: l, n: mine - l };
       else if (l > mine && (!behind || l < behind.left)) behind = { pid: q, left: l, n: l - mine };
