@@ -275,21 +275,14 @@
       var r = s.reactions[id]; Object.keys(r).forEach(function (em) { got[ev.pid] = (got[ev.pid] || 0) + r[em].filter(function (q) { return q !== ev.pid; }).length; });
     });
     Object.keys(got).forEach(function (pid) { if (got[pid] >= 10) give(pid, 'crowd'); });
-    // Comeback: dead last at the start of some day (with 4+ racing), top half now.
+    // Comeback: dead last at the start of some day (with 4+ racing), top half now. Both ends go by
+    // share of your own route done, so picking the longer route never counts as being last.
     var racers = s.order.filter(function (pid) { return s.players[pid].route; });
     if (racers.length >= 4) {
       var wasLast = Object.assign({}, wasLastT);
-      s.events.forEach(function (e) {
-        if (e.t !== 'day') return;
-        var pos = E.positionsBefore(s, e.id), left = {};
-        racers.forEach(function (pid) { var p = s.players[pid], len = (b.routes[p.route] || []).length; if (pos[pid] != null) left[pid] = len - 1 - pos[pid]; });
-        var ids = Object.keys(left); if (ids.length < 4) return;
-        var max = Math.max.apply(null, ids.map(function (k) { return left[k]; }));
-        var at = ids.filter(function (k) { return left[k] === max; });
-        if (at.length === 1 && max > 0) wasLast[at[0]] = 1;
-      });
-      var rank = E.ranking(s), half = Math.ceil(racers.length / 2);
-      rank.forEach(function (r) { if (wasLast[r.pid] && (r.escaped || r.place <= half)) give(r.pid, 'comeback'); });
+      s.events.forEach(function (e) { if (e.t !== 'day') return; var lp = E.lastAtDayStart(s, e.id); if (lp) wasLast[lp] = 1; });
+      var places = E.sharePlaces(s), half = Math.ceil(racers.length / 2);
+      racers.forEach(function (pid) { if (wasLast[pid] && (s.players[pid].finished || places[pid] <= half)) give(pid, 'comeback'); });
     }
     var val = {};
     var all = badgeList(s);

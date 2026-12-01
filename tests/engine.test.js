@@ -599,5 +599,22 @@ assert.strictEqual(cardsSeen.size, 20);
   console.log('same-track passes ok');
 }
 console.log('all engine tests passed');
+// 5. Comeback goes by share of your own route done, so the longer route never looks last
+{
+  const s = newGame('cemetery', seeded(3));
+  [['a', 'riskier'], ['c', 'longer'], ['d', 'riskier'], ['e', 'longer']].forEach(([id, r]) => { E.addPlayer(s, { id, name: id }); E.chooseRoute(s, id, r); });
+  E.startGame(s);
+  const P = s.players;
+  P.a.pos = 4; P.c.pos = 30; P.d.pos = 20; P.e.pos = 12;
+  assert(E.remaining(s, P.e) > E.remaining(s, P.a), 'e has the most spaces left only because longer is longer');
+  const day = { t: 'day', id: ++s.seq, day: s.day, at: Date.now() }; s.events.push(day);
+  assert.strictEqual(E.lastAtDayStart(s, day.id), 'a', 'last is the lowest share of route done, not the most spaces left');
+  const pl = E.sharePlaces(s);
+  assert(pl.e < pl.a, 'the longer-route player ranks above by share done');
+  P.c.pos = -1; P.d.pos = -1;
+  const day2 = { t: 'day', id: ++s.seq, day: s.day, at: Date.now() }; s.events.push(day2);
+  assert.strictEqual(E.lastAtDayStart(s, day2.id), null, 'a tie for last (two still at the start) gives nobody the flag');
+  console.log('comeback by route share ok');
+}
 require('./themes.test.js');
 require('./playbook.test.js');

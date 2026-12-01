@@ -277,6 +277,32 @@
     var k = sharedTail(s, ra, rb);
     return la != null && lb != null && la < k && lb < k;
   }
+  // Comeback measures how much of your own route is done (start 0, exit 1), not spaces left, so a
+  // longer route never makes you look last. Shares compare as fractions n/d with cross-multiplying.
+  function routeShare(s, p, pos) {
+    var len = (s.board.routes[p.route] || []).length;
+    if (p.finished && pos == null) return { n: 1, d: 1 };
+    return len ? { n: Math.max(0, pos + 1), d: len } : null;
+  }
+  function shareCmp(a, b) { return a.n * b.d - b.n * a.d; }
+  // Who was alone in last place, by share of route done, when this day began (4+ racing).
+  function lastAtDayStart(s, dayId) {
+    var racers = s.order.filter(function (pid) { return s.players[pid].route; });
+    if (racers.length < 4) return null;
+    var pos = positionsBefore(s, dayId), sh = {};
+    racers.forEach(function (pid) { if (pos[pid] != null) { var x = routeShare(s, s.players[pid], pos[pid]); if (x) sh[pid] = x; } });
+    var ids = Object.keys(sh); if (ids.length < 4) return null;
+    var low = ids.reduce(function (m, k) { return shareCmp(sh[k], sh[m]) < 0 ? k : m; }, ids[0]);
+    var at = ids.filter(function (k) { return shareCmp(sh[k], sh[low]) === 0; });
+    return at.length === 1 && shareCmp(sh[low], { n: 1, d: 1 }) < 0 ? low : null;
+  }
+  // Place by share of route done right now (finished players count as done); ties share a place.
+  function sharePlaces(s) {
+    var racers = s.order.filter(function (pid) { return s.players[pid].route; }), sh = {}, out = {};
+    racers.forEach(function (pid) { var p = s.players[pid]; sh[pid] = p.finished ? { n: 1, d: 1 } : routeShare(s, p, p.pos) || { n: 0, d: 1 }; });
+    racers.forEach(function (pid) { out[pid] = 1 + racers.filter(function (q) { return shareCmp(sh[q], sh[pid]) > 0; }).length; });
+    return out;
+  }
   function sameTrack(s, a, b) { return !!(a && b) && sameTrackLeft(s, a.route, remaining(s, a), b.route, remaining(s, b)); }
 
   function emit(s, p, ev) {
@@ -930,13 +956,7 @@
     if (e.pid) (T.ev = T.ev || {})[e.id] = e.pid;   // so reactions on it still count after it's gone
     if (e.t === 'pass') passedOver(s, e).forEach(function (q) { tallyFor(s, q).passedBy++; });
     if (e.t === 'day') {   // who was dead last when this day began (for the Comeback badge)
-      var racers = s.order.filter(function (pid) { return s.players[pid].route; });
-      if (racers.length >= 4) {
-        var pos = positionsBefore(s, e.id), left = {};
-        racers.forEach(function (pid) { var q = s.players[pid], len = (s.board.routes[q.route] || []).length; if (pos[pid] != null) left[pid] = len - 1 - pos[pid]; });
-        var ids = Object.keys(left);
-        if (ids.length >= 4) { var max = Math.max.apply(null, ids.map(function (k) { return left[k]; })), at = ids.filter(function (k) { return left[k] === max; }); if (at.length === 1 && max > 0) tallyFor(s, at[0]).flags.wasLast = 1; }
-      }
+      var lp = lastAtDayStart(s, e.id); if (lp) tallyFor(s, lp).flags.wasLast = 1;
     }
     var p = s.players[e.pid]; if (!p) return;
     var t = tallyFor(s, e.pid), r = routeOf(s, p), last = Math.max(0, r.length - 1);
@@ -1091,7 +1111,7 @@
     routeOf: routeOf, spaceAt: spaceAt, progress: progress, remaining: remaining, sameTrack: sameTrack, sameTrackLeft: sameTrackLeft, passedOver: passedOver, exitIndex: exitIndex,
     cardById: cardById, publicState: publicState, allMapKeys: allMapKeys, checkBoard: checkBoard,
     nextCutoff: nextCutoff, shuffle: shuffle, clone: clone, startGame: startGame, upgradeBonus: upgradeBonus,
-    endGame: endGame, ranking: ranking, hallEntry: hallEntry, tallyOf: tallyOf, foldEvent: foldEvent, addToHall: addToHall, hallTotals: hallTotals, UNDOABLE: UNDOABLE, hostLabel: hostLabel, positionsBefore: positionsBefore, reminderFor: reminderFor, localHour: localHour, remindHour: remindHour, reminderTime: reminderTime
+    endGame: endGame, ranking: ranking, hallEntry: hallEntry, tallyOf: tallyOf, foldEvent: foldEvent, addToHall: addToHall, hallTotals: hallTotals, UNDOABLE: UNDOABLE, hostLabel: hostLabel, positionsBefore: positionsBefore, lastAtDayStart: lastAtDayStart, sharePlaces: sharePlaces, reminderFor: reminderFor, localHour: localHour, remindHour: remindHour, reminderTime: reminderTime
   };
   root.CGEngine = E;
   if (typeof module !== 'undefined' && module.exports) module.exports = E;
