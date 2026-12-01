@@ -561,7 +561,7 @@
       var wkRoll = E.isAcc(s) && can.ok && !p.extraRoll && !(p.rolledDay !== s.day && E.accDaily(s, p));
       var wkRolled = wkRoll && p.rolledDay === s.day;   // already rolled today: only the saved bonus is left
       if (can.ok) html += '<b>' + (wkRoll ? 'Weekly bonus roll' : bonusNow ? 'Bonus roll' : 'Ready to roll') + '</b><p>' +
-        (wkRolled ? 'You rolled today. Your weekly bonus roll is saved until you use it, so roll it now or keep it for another day.' : wkRoll ? 'No daily mission yet today. Roll your saved weekly bonus now, or finish a daily mission and keep it.' : 'Roll the d4 and move that many spaces.') +
+        (wkRolled ? 'You rolled today. Your weekly bonus roll is saved until you use it, so roll it now or keep it for another day.' : wkRoll ? 'No finished daily mission yet today. Roll your saved weekly bonus now, or finish a daily mission and keep it.' : 'Roll the d4 and move that many spaces.') +
         (E.isAcc(s) && p.accBonus > (wkRoll ? 1 : 0) ? ' You also have ' + (p.accBonus - (wkRoll ? 1 : 0) > 1 ? (p.accBonus - (wkRoll ? 1 : 0)) + ' weekly bonus rolls' : 'a weekly bonus roll') + ' saved.' : '') + '</p><button type="button" class="btn" id="rollBtn">' + (wkRoll ? 'Roll the weekly bonus' : 'Roll the d4') + '</button>' +
         (wkRoll && !wkRolled ? '<div class="acc-row"><button type="button" class="btn ghost" id="accCheck">Check my missions</button><a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, true) : '');
       else if (can.code === 'paused' && p.paused === 'bl') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row"><button type="button" class="btn" id="blCheck">Check again</button>' +
@@ -1366,7 +1366,7 @@
       if (a && a.paused) toast('You\'re still not in the clan on AccSaber. AccSaber can take up to 10 minutes to update.', '');
       else if (a && a.daily) { sfx.good(); toast('Daily mission found. Roll the d4!', 'good'); }
       else if (a && a.canRoll && !a.bonus) { sfx.good(); toast('You can roll. Roll the d4!', 'good'); }
-      else toast('No daily mission yet. AccSaber can take up to 10 minutes to show one.' + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), '');
+      else toast('No finished daily mission yet. Finish one on AccSaber, then check again. It can take up to 10 minutes to show.' + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), '');
     }).catch(function (e) { renderAll(); fail(e); });
   }
   function celebrateClear(cleared) {
