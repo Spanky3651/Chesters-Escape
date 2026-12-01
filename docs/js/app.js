@@ -673,6 +673,8 @@
       if (p.skip) return lostAhead(s, p) + (store.mode === 'demo' ? ' In the demo, use Start the next day.' : '');
       var here = E.spaceAt(s, p);
       if (here && here.type === 'blank' && p.rolledDay === s.day) return C.spaceEffectText(here, E.isAcc(s)) + (store.mode === 'demo' ? ' In the demo, use Start the next day.' : '');
+      // Rolled with a lifeline and no daily yet: a daily before the reset brings the lifeline back.
+      if (E.isAcc(s) && p.acc && p.acc.lifeUsed === s.day && p.acc.lifeRefund !== s.day) return 'You used a lifeline today. Finish a daily mission before ' + (store.mode === 'demo' ? 'the day ends' : cutoffLabel(s)) + ' and you get it back.' + (store.mode === 'demo' ? ' In the demo, use Start the next day.' : '');
       if (E.isAcc(s)) return store.mode === 'demo' ? 'Come back tomorrow. In the demo, use Start the next day.' : 'AccSaber\'s daily missions reset at ' + cutoffLabel(s) + '. Finish one after that to unlock your next roll.';
       return store.mode === 'demo' ? 'Come back tomorrow. In the demo, use Start the next day.' : 'Your next roll opens when the day turns over.';
     }
@@ -1671,7 +1673,7 @@
       '<div class="pc-grid">' +
       (E.isAcc(s)
         ? tile(o.missions, 'Daily missions', 'finished') +
-          tile(E.lifeLeft(p) + ' of ' + E.LIFELINES, 'Lifelines left', 'a daily that day gives a used one back') +
+          tile(E.lifeLeft(p) + ' of ' + E.LIFELINES, 'Lifelines left', 'a daily that day gives it back; both dailies earn one') +
           tile(o.weeklies, 'Weekly bonus rolls', 'earned')
         : tile(o.clears, 'Maps cleared') +
           tile(o.accCount ? (o.avgAcc * 100).toFixed(2) + '%' : '–', 'Average accuracy') +

@@ -368,12 +368,27 @@ assert.strictEqual(cardsSeen.size, 20);
   assert.strictEqual(E.lifeLeft(a), 1);
   E.accUpdate(s, { 1: { d: 7, w: 2 } }, t0 + 3600000, all);
   assert.strictEqual(E.lifeLeft(a), 3, 'refund plus the both-dailies one');
+  const backs = s.events.filter((e) => e.t === 'lifeline-back' && e.pid === 'a');
+  assert.deepStrictEqual(backs.map((e) => !!e.refund), [true, false], 'one read with both dailies: the refund, then the earn-back');
   // a lifeline used one day, the daily done the next day: no refund
   E.advanceDay(s); E.accUpdate(s, { 1: { d: 7, w: 2 } }, t0 + 86400000, all, true);
   E.roll(s, 'a', { rng: seeded(33), lifeline: true });
   assert.strictEqual(E.lifeLeft(a), 2);
   E.advanceDay(s); E.accUpdate(s, { 1: { d: 8, w: 2 } }, t0 + 2 * 86400000, all);
   assert.strictEqual(E.lifeLeft(a), 2, 'a daily the next game day does not refund');
+  // the plain earn-back on a day with no lifeline roll: both dailies, one back, not a refund
+  E.advanceDay(s); E.accUpdate(s, { 1: { d: 9, w: 2 } }, t0 + 3 * 86400000, all);
+  E.roll(s, 'a', { rng: seeded(34) });
+  E.accUpdate(s, { 1: { d: 10, w: 2 } }, t0 + 3 * 86400000 + 3600000, all);
+  assert.strictEqual(E.lifeLeft(a), 3, 'both dailies earn one back');
+  assert.strictEqual(s.events[s.events.length - 1].refund, undefined, 'earn-back is not marked as a refund');
+  // a lifeline spent before the refund rule (no lifeUsed saved): no refund, nothing breaks
+  E.advanceDay(s); E.accUpdate(s, { 1: { d: 10, w: 2 } }, t0 + 4 * 86400000, all);
+  E.roll(s, 'a', { rng: seeded(35), lifeline: true }); delete a.acc.lifeUsed;
+  const n0 = s.events.length;
+  E.accUpdate(s, { 1: { d: 11, w: 2 } }, t0 + 4 * 86400000 + 3600000, all);
+  assert.strictEqual(E.lifeLeft(a), 2, 'old lifeline: no refund');
+  assert(!s.events.slice(n0).some((e) => e.t === 'lifeline-back'), 'old lifeline: no lifeline-back event');
   console.log('lifeline refund ok');
 }
 // Lifelines: 3 to start, one stands in for a day's mission, both dailies in a day earn one back (max 3),

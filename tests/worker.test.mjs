@@ -778,6 +778,34 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert(g.state.settings.missionPush === false && !sent.length, 'host switch off: ' + JSON.stringify(sent));
   ok('mission pushes: daily, weekly, lifeline back, skips, queue and host switch');
 }
+// Lifeline refund pushes: one read with both dailies after a lifeline roll sends one push (the both-dailies
+// one), and a daily caught by the read at the day's turn still gives the lifeline back for the day that ended.
+{
+  ACC = { daily: { bl1: 10, bl2: 5 }, weekly: { bl1: 3, bl2: 2 } };
+  clock = Date.UTC(2026, 11, 1, 3);
+  const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
+  await g.accRefresh({ force: true });
+  clock = Date.UTC(2026, 11, 1, 4); E.startGame(g.state, clock); g.meta.nextCutoff = E.nextCutoff(g.state.settings, clock + 1000);
+  g.meta.push = [{ uid: '1', endpoint: 'e1' }, { uid: '2', endpoint: 'e2' }];
+  const sent = []; g.pushTo = async (subs, msg) => { sent.push({ to: subs.map((x) => x.uid).join(), ...msg }); return { sent: subs.length, failed: 0 }; };
+  const t = g.state.title, p1 = g.state.players.d1, p2 = g.state.players.d2;
+  // d1 had used one earlier, rolls with another, then both dailies show up in one read
+  p1.lifelines = 2;
+  clock += 3600e3; E.roll(g.state, 'd1', { lifeline: true, forced: 1 });
+  ACC.daily.bl1 += 2; await g.accRefresh({ force: true });
+  assert.strictEqual(E.lifeLeft(p1), 3, 'refund plus earn-back');
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['1', 'Lifeline back in ' + t, 'You finished both dailies today. You have 3 of 3 lifelines.']], 'one push for both: ' + JSON.stringify(sent));
+  // d2 rolls with a lifeline; the daily only shows up in the read at the day's turn
+  sent.length = 0; clock += 3600e3; E.roll(g.state, 'd2', { lifeline: true, forced: 1 });
+  assert.strictEqual(E.lifeLeft(p2), 2);
+  clock = g.meta.nextCutoff; ACC.daily.bl2 += 1;
+  await g.catchUp(clock);
+  assert.strictEqual(g.state.day, 2, 'the day turned');
+  assert.strictEqual(E.lifeLeft(p2), 3, 'the turn read gives the lifeline back');
+  assert(g.state.events.some((e) => e.t === 'lifeline-back' && e.refund && e.pid === 'd2' && e.day === 1), 'refund counted on day 1');
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.body]), [['2', 'You finished a daily after your lifeline roll. You have 3 of 3 lifelines.']], 'turn read push has no "today": ' + JSON.stringify(sent));
+  ok('lifeline refund pushes: one push for both dailies, refund at the day turn');
+}
 // The "Notifications are on" push says what this game will send
 {
   const g = mk(); await new Promise((r) => setTimeout(r, 20));

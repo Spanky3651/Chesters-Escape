@@ -1834,6 +1834,8 @@ export class Game extends DurableObject {
       } else if (e.t === 'weekly' && !e.host) {
         msg = { title: 'Weekly bonus roll saved', body: 'You finished a weekly mission. Use the bonus roll any day this game.', tag: 'weekly-' + E.accWeek(e.at) };
       } else if (e.t === 'lifeline-back') {
+        // One read that sees both dailies after a lifeline roll gives two back: one push, the both-dailies one.
+        if (e.refund && evs.some((x) => x.t === 'lifeline-back' && !x.refund && x.pid === e.pid && x.day === e.day)) continue;
         msg = { title: 'Lifeline back', body: (e.refund ? 'You finished a daily after your lifeline roll' : 'You finished both dailies') + (opts.cutoff ? '' : ' today') + '. You have ' + E.lifeLeft(p) + ' of ' + E.LIFELINES + ' lifelines.', tag: 'life-' + e.day };
       }
       if (msg) { q.push({ uid: e.pid.slice(1), at, ...msg, title: msg.title + ' in ' + s.title }); this.dirty = true; }
@@ -1934,7 +1936,7 @@ export class Game extends DurableObject {
     const weekly = ' One roll a day, plus a saved bonus roll for your first weekly mission each AccSaber week.';
     const reset = E.isAcc(s) ? weekly + (this.meta.nextCutoff ? ` The daily roll resets with AccSaber's missions at <t:${sec(this.meta.nextCutoff)}:t> each day.` : '')
       : this.meta.nextCutoff ? ` One roll a day, and the roll resets at <t:${sec(this.meta.nextCutoff)}:t> each day.` : ' One roll a day.';
-    await this.sendOrKeep(`🎲 **${md(s.title)} has started!** Day 1 is open: ` + (E.isAcc(s) ? `finish an AccSaber daily mission and roll your d4. Dailies too hard? Use one of your ${E.LIFELINES} lifelines, and finish both dailies in a day to earn one back.` : 'roll your d4 and play the map you land on.'), true,
+    await this.sendOrKeep(`🎲 **${md(s.title)} has started!** Day 1 is open: ` + (E.isAcc(s) ? `finish an AccSaber daily mission and roll your d4. Dailies too hard? Use one of your ${E.LIFELINES} lifelines. Finish a daily later that day and you get it back, and both dailies in a day earn one back.` : 'roll your d4 and play the map you land on.'), true,
       this.card('Play ' + s.title, { description: (n ? `${plural(n, 'player')} ${n === 1 ? 'is' : 'are'} off.` : 'Sign up and roll your first d4.') + reset, fields }), 'start');
   }
 
