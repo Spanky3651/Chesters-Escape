@@ -787,7 +787,7 @@
     var s = st(), t = theme(), sp = e.space ? s.board.spaces[e.space] : null, card = e.card ? E.cardById(s, e.card) : null;
     switch (e.t) {
       case 'roll': return { html: (e.lifeline ? 'Used a lifeline and rolled a ' : e.weekly ? 'Weekly bonus roll: ' : e.bonus ? 'Bonus roll: ' : 'Rolled a ') + '<b>' + e.n + '</b>' };
-      case 'lifeline-back': return { html: 'Finished both AccSaber dailies today. <b>Lifeline</b> earned back', cls: 'good' };
+      case 'lifeline-back': return { html: e.refund ? 'Finished an AccSaber daily after a lifeline roll. <b>Lifeline</b> given back' : 'Finished both AccSaber dailies today. <b>Lifeline</b> earned back', cls: 'good' };
       case 'mission': {
         // Only say the roll unlocked when it did: not after a lifeline roll that day, on a lost turn or while paused.
         var used = s.events.some(function (x) { return x.pid === e.pid && x.day === e.day && x.id < e.id && ((x.t === 'roll' && !x.weekly && !x.bonus) || x.t === 'lost-turn'); });
@@ -1367,7 +1367,7 @@
   function lifelineHtml(s, p, keepWeekly) {
     var left = E.lifeLeft(p), max = E.LIFELINES, hearts = '';
     for (var i = 0; i < max; i++) hearts += '<span class="lf-h">' + lifeHeart(false) + (i < left ? '<span class="lf-full">' + lifeHeart(true) + '</span>' : '') + '</span>';
-    var tip = (keepWeekly ? 'Use a lifeline for today\'s roll and keep your weekly bonus saved.' : 'Dailies too hard today? Use a lifeline to roll anyway.') + ' Do both dailies in one day to earn one back.';
+    var tip = (keepWeekly ? 'Use a lifeline for today\'s roll and keep your weekly bonus saved.' : 'Dailies too hard today? Use a lifeline to roll anyway.') + ' Finish a daily later today and you get it back. Do both dailies in one day to earn one back.';
     return '<div class="lf"><div class="lf-lbl"><b>Lifelines</b><span class="lf-hearts" role="img" aria-label="' + left + ' of ' + max + ' lifelines left">' + hearts + '</span></div>' +
       (left ? '<button type="button" class="btn ghost small lf-btn" id="lifeBtn" title="' + esc(tip) + '">Roll with one</button>' : '<p class="lf-earn">Do both dailies in one day to earn one back.</p>') + '</div>';
   }
@@ -1671,7 +1671,7 @@
       '<div class="pc-grid">' +
       (E.isAcc(s)
         ? tile(o.missions, 'Daily missions', 'finished') +
-          tile(E.lifeLeft(p) + ' of ' + E.LIFELINES, 'Lifelines left', 'both dailies in one day earns one back') +
+          tile(E.lifeLeft(p) + ' of ' + E.LIFELINES, 'Lifelines left', 'a daily that day gives a used one back') +
           tile(o.weeklies, 'Weekly bonus rolls', 'earned')
         : tile(o.clears, 'Maps cleared') +
           tile(o.accCount ? (o.avgAcc * 100).toFixed(2) + '%' : '–', 'Average accuracy') +
@@ -1771,7 +1771,7 @@
       return S.map((ev.bsr || [])[0]).then(function (m) { o.sub = m.name + (pr.diff ? ' \u00b7 ' + pr.diff.replace('ExpertPlus', 'Expert+') : ''); o.cover = m.cover; return o; }, function () { o.sub = '!bsr ' + (ev.bsr || [])[0]; return o; });
     }
     if (ev.t === 'weekly') { o.kicker = 'AccSaber'; o.headline = 'Weekly mission done'; o.sub = 'Bonus roll earned'; return Promise.resolve(o); }
-    if (ev.t === 'lifeline-back') { o.kicker = 'AccSaber'; o.headline = 'Both dailies done'; o.sub = 'A lifeline back'; return Promise.resolve(o); }
+    if (ev.t === 'lifeline-back') { o.kicker = 'AccSaber'; o.headline = ev.refund ? 'Daily done' : 'Both dailies done'; o.sub = ev.refund ? 'Lifeline given back' : 'A lifeline back'; return Promise.resolve(o); }
     if (ev.t === 'escaped') { o.kicker = 'The ' + t.goal; o.headline = t.words.escaped; o.sub = ordinal(ev.place) + ' place on day ' + ev.day; }
     else if (ev.t === 'pass') { o.kicker = 'Overtake'; o.headline = 'Passed ' + E.passedOver(s, ev).map(function (q) { return s.players[q].name; }).join(' & '); var at = posAt(s, ev); o.sub = spacesLeft(at != null ? E.routeOf(s, p).length - 1 - at : E.remaining(s, p)) + ' to go'; }
     else if (ev.t === 'start') { o.kicker = 'Ouch'; o.headline = 'Back to the start'; o.sub = kind ? kind.title : ''; }
@@ -2205,7 +2205,7 @@
     var tip = function (icon, html) { return '<li><span class="hw-ti" aria-hidden="true">' + icon + '</span><span>' + html + '</span></li>'; };
     var tips = '<ul class="hw-tips">' +
       (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. The first weekly mission each week adds one bonus roll, saved until you use it.') +
-        tip('🛟', 'Dailies too hard today? Everyone starts with ' + E.LIFELINES + ' lifelines. Use one to take that day\'s roll without a mission. Finish both dailies in one day to earn one back, up to ' + E.LIFELINES + '. Still one roll a day: a lifeline never adds an extra roll.') :
+        tip('🛟', 'Dailies too hard today? Everyone starts with ' + E.LIFELINES + ' lifelines. Use one to take that day\'s roll without a mission. Finish a daily later that day and you get it back. Finish both dailies in one day to earn one back, up to ' + E.LIFELINES + '. Still one roll a day: a lifeline never adds an extra roll.') :
       tip('🎵', 'Every roll ends with a map. Stop on a space without one and you get a bonus map, unless a card took away turns: losing them is the setback.' + (breaks.length ? ' ' + breaks.join(' and ') + (breaks.length > 1 ? ' spaces are the only breaks.' : ' is the only break.') : ''))) +
       tip('🔗', acc ? 'Moved by a card or event? Whatever you land on that way (back to start, lose a turn, move spaces, cards) is skipped.' : 'Moved by a card or event? Play the space if it\'s a map. Anything else you land on that way (back to start, lose a turn, move spaces, cards) is skipped.') +
       tip('🏁', 'First to the ' + esc(t.goal) + ' wins. Everyone else plays on for their place.') +
@@ -3476,7 +3476,7 @@
       if (e.target.closest('#lifeBtn')) {
         // A lifeline is worth as much as a route pick, so it asks first (it sits right under Open AccSaber).
         var lp = me(), lleft = lp ? E.lifeLeft(lp) : 0;
-        if (confirm('Use 1 of your ' + lleft + ' lifeline' + (lleft === 1 ? '' : 's') + ' to roll today without a daily mission?' + (lleft === 1 ? ' It\'s your last one.' : ''))) doRoll(true);
+        if (confirm('Use 1 of your ' + lleft + ' lifeline' + (lleft === 1 ? '' : 's') + ' to roll today without a daily mission?' + (lleft === 1 ? ' It\'s your last one.' : '') + ' Finish a daily later today and you get it back.')) doRoll(true);
         return;
       }
       if (e.target.closest('#finaleBtn') || e.target.closest('#mFinale')) { openFinale(); return; }

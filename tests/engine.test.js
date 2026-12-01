@@ -355,6 +355,27 @@ assert.strictEqual(cardsSeen.size, 20);
   }
   console.log('AccSaber mode ok');
 }
+// Lifeline refund: a daily after a lifeline roll gives it back the same game day only, once, and both
+// dailies still earn one more when below 3 (the same as waiting for the daily and rolling after it)
+{
+  const settings = { accsaber: true, timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 };
+  const s = E.createGame({ board: C.boardFor(), cards: C.cardsFor('snowy'), themeId: 'snowy', settings, rng: seeded(31) });
+  E.addPlayer(s, { id: 'a', name: 'a', blId: '1' }); E.chooseRoute(s, 'a', 'longer');
+  const all = { d: true, w: true }, t0 = Date.UTC(2026, 11, 2, 5), a = s.players.a;
+  E.accUpdate(s, { 1: { d: 5, w: 2 } }, t0, all, true);
+  a.lifelines = 2;
+  E.roll(s, 'a', { rng: seeded(32), lifeline: true });
+  assert.strictEqual(E.lifeLeft(a), 1);
+  E.accUpdate(s, { 1: { d: 7, w: 2 } }, t0 + 3600000, all);
+  assert.strictEqual(E.lifeLeft(a), 3, 'refund plus the both-dailies one');
+  // a lifeline used one day, the daily done the next day: no refund
+  E.advanceDay(s); E.accUpdate(s, { 1: { d: 7, w: 2 } }, t0 + 86400000, all, true);
+  E.roll(s, 'a', { rng: seeded(33), lifeline: true });
+  assert.strictEqual(E.lifeLeft(a), 2);
+  E.advanceDay(s); E.accUpdate(s, { 1: { d: 8, w: 2 } }, t0 + 2 * 86400000, all);
+  assert.strictEqual(E.lifeLeft(a), 2, 'a daily the next game day does not refund');
+  console.log('lifeline refund ok');
+}
 // Lifelines: 3 to start, one stands in for a day's mission, both dailies in a day earn one back (max 3),
 // and still one roll a day
 {
@@ -373,13 +394,15 @@ assert.strictEqual(cardsSeen.size, 20);
   assert.strictEqual(E.canRoll(s, 'a').code, 'rolled', 'still one roll a day');
   assert.strictEqual(E.canLifeline(s, 'a').ok, false, 'no second lifeline roll the same day');
   assert.throws(() => E.roll(s, 'a', { lifeline: true }));
-  // a mission later the same day does not give a second roll
+  // a mission later the same day does not give a second roll, but gives the lifeline back
   E.accUpdate(s, { 1: { d: 6, w: 2 } }, t0 + 3600000, all);
   assert.strictEqual(E.canRoll(s, 'a').code, 'rolled');
-  // the second daily the same day earns the lifeline back
+  assert.strictEqual(E.lifeLeft(a), 3, 'a daily after the lifeline roll gives it back');
+  assert(s.events.some((e) => e.t === 'lifeline-back' && e.pid === 'a' && e.refund));
+  // the second daily the same day: already back at 3, nothing more
   E.accUpdate(s, { 1: { d: 7, w: 2 } }, t0 + 7200000, all);
-  assert.strictEqual(E.lifeLeft(a), 3, 'both dailies earn one back');
-  assert(s.events.some((e) => e.t === 'lifeline-back' && e.pid === 'a'));
+  assert.strictEqual(E.lifeLeft(a), 3, 'never above 3');
+  assert.strictEqual(s.events.filter((e) => e.t === 'lifeline-back' && e.pid === 'a').length, 1);
   E.accUpdate(s, { 1: { d: 7, w: 2 } }, t0 + 7300000, all);
   assert.strictEqual(E.lifeLeft(a), 3, 'never above 3');
   // with a mission done, no lifeline is needed

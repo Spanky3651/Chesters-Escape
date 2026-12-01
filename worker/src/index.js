@@ -1834,7 +1834,7 @@ export class Game extends DurableObject {
       } else if (e.t === 'weekly' && !e.host) {
         msg = { title: 'Weekly bonus roll saved', body: 'You finished a weekly mission. Use the bonus roll any day this game.', tag: 'weekly-' + E.accWeek(e.at) };
       } else if (e.t === 'lifeline-back') {
-        msg = { title: 'Lifeline back', body: 'You finished both dailies' + (opts.cutoff ? '' : ' today') + '. You have ' + E.lifeLeft(p) + ' of ' + E.LIFELINES + ' lifelines.', tag: 'life-' + e.day };
+        msg = { title: 'Lifeline back', body: (e.refund ? 'You finished a daily after your lifeline roll' : 'You finished both dailies') + (opts.cutoff ? '' : ' today') + '. You have ' + E.lifeLeft(p) + ' of ' + E.LIFELINES + ' lifelines.', tag: 'life-' + e.day };
       }
       if (msg) { q.push({ uid: e.pid.slice(1), at, ...msg, title: msg.title + ' in ' + s.title }); this.dirty = true; }
     }

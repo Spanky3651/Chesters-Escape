@@ -757,11 +757,12 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   clock += 3600e3; ACC.weekly.bl1 = 4; await g.accRefresh({ force: true });
   assert(sent.length === 1 && sent[0].to === '1' && sent[0].title === 'Weekly bonus roll saved in ' + t, 'weekly push: ' + JSON.stringify(sent));
   // a lifeline roll first, then both dailies: no daily push (already rolled), one lifeline-back push
+  // (the first daily gives the lifeline back, so the both-dailies one has nothing left to earn)
   sent.length = 0; clock += 3600e3;
   const p2 = g.state.players.d2; p2.acc.base = p2.acc.cur;   // pretend d2's earlier daily was yesterday's
   E.roll(g.state, 'd2', { lifeline: true, forced: 1 });
   ACC.daily.bl2 += 2; await g.accRefresh({ force: true });
-  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['2', 'Lifeline back in ' + t, 'You finished both dailies today. You have 3 of 3 lifelines.']], 'lifeline push only: ' + JSON.stringify(sent));
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['2', 'Lifeline back in ' + t, 'You finished a daily after your lifeline roll today. You have 3 of 3 lifelines.']], 'lifeline push only: ' + JSON.stringify(sent));
   // the read at the day's turn: no daily push for the day that's over
   sent.length = 0; clock = g.meta.nextCutoff; ACC.daily.bl1 += 1;
   await g.catchUp(clock);

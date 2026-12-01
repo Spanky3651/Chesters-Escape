@@ -51,6 +51,8 @@
   function accDaily(s, p) { var a = p.acc; return !!(a && a.d === s.day && a.cur > a.base); }
   // Lifelines: on a day the dailies are too hard, a lifeline stands in for the day's mission. Everyone
   // starts with LIFELINES; finishing both dailies in one game day earns one back, never above LIFELINES.
+  // A daily finished later the same game day gives the lifeline used that day back, so rolling early
+  // with one ends the same as waiting for the daily would have.
   // Still one roll a day: a lifeline only unlocks that day's roll, it never adds one.
   var LIFELINES = 3;
   function lifeLeft(p) { return p.lifelines == null ? LIFELINES : p.lifelines; }
@@ -86,6 +88,11 @@
         var was = a.cur > a.base;
         if (a.cur !== d) { a.cur = d; changed = true; }
         if (!was && a.cur > a.base && s.status === 'running') emit(s, p, { t: 'mission' });
+        // A daily after a lifeline roll the same game day: that lifeline comes back.
+        if (a.cur > a.base && a.lifeUsed === s.day && a.lifeRefund !== s.day && s.status === 'running' && lifeLeft(p) < LIFELINES) {
+          a.lifeRefund = s.day; p.lifelines = lifeLeft(p) + 1; changed = true;
+          emit(s, p, { t: 'lifeline-back', refund: true });
+        }
         // Both dailies done in one game day: a lifeline back, if one was used.
         if (a.cur - a.base >= 2 && a.lifeDay !== s.day && s.status === 'running' && lifeLeft(p) < LIFELINES) {
           a.lifeDay = s.day; p.lifelines = lifeLeft(p) + 1; changed = true;
@@ -421,7 +428,7 @@
     // used, unless the player chose to spend a lifeline on the day's roll instead.
     var weekly = !life && !bonus && isAcc(s) && !(p.rolledDay !== s.day && accDaily(s, p)) && p.accBonus > 0;
     if (bonus) p.extraRoll = false;
-    if (life) p.lifelines = lifeLeft(p) - 1;
+    if (life) { p.lifelines = lifeLeft(p) - 1; (p.acc || (p.acc = {})).lifeUsed = s.day; }
     if (weekly) p.accBonus--; else if (!bonus) p.rolledDay = s.day;   // a bonus roll before the day's own roll leaves that one waiting
     p.rolls++;
     var before = leftMap(s);
