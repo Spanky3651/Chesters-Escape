@@ -307,13 +307,14 @@
     return o;
   }
 
-  // ---- rivals: who is just ahead and just behind you on the same route --------------------------
-  // Spaces left only compare on one route: the routes differ in length, so another route's count says nothing.
+  // ---- rivals: who is just ahead and just behind you on the same track ---------------------------
+  // Spaces left only compare on one route (or once both are on the stretch the routes share at the end):
+  // the routes differ in length, so another route's count says nothing. See E.sameTrack.
   function rivals(s, pid) {
     var me = s.players[pid]; if (!me || !me.route || me.finished || s.status !== 'running') return null;
     var mine = E.remaining(s, me), ahead = null, behind = null, tied = [];
     s.order.forEach(function (q) {
-      var p = s.players[q]; if (q === pid || p.route !== me.route || p.finished) return;
+      var p = s.players[q]; if (q === pid || p.finished || !E.sameTrack(s, me, p)) return;
       var l = E.remaining(s, p);
       if (l < mine && (!ahead || l > ahead.left)) ahead = { pid: q, left: l, n: mine - l };
       else if (l > mine && (!behind || l < behind.left)) behind = { pid: q, left: l, n: l - mine };
@@ -418,8 +419,8 @@
     else if (me && me.tasks && me.tasks.length) out.push('You have a map waiting. Go play it, I will guard your spot.');
     else if (me && me.route && s.status === 'running') { var left = E.remaining(s, me); if (left > 0) out.push(left + ' spaces to the ' + goal + '. You got this.'); }
     if (s.status === 'running') {
-      var lead = E.ranking(s).filter(function (r) { return !r.escaped; })[0];
-      if (lead && lead.pid !== meId && s.players[lead.pid]) out.push(s.players[lead.pid].name + ' is out in front. Rude.');
+      var lead = flair(s).crown;   // the crowned leader: nobody when tied for the lead or before anyone moves
+      if (lead && lead !== meId && s.players[lead]) out.push(s.players[lead].name + ' is out in front. Rude.');
       out.push('Day ' + s.day + '. Still ' + (taco ? 'crunchy' : 'flapping') + '.');
     }
     if (h < 5) out.push('It is ' + ((h % 12) || 12) + ':' + ('0' + d.getMinutes()).slice(-2) + ' AM. Go to bed. After one more ' + (E.isAcc(s) ? 'mission' : 'map') + '.');

@@ -832,7 +832,7 @@
         return { html: 'Moved onto ' + (kd && kd.icon ? kd.icon + ' ' : '') + 'a ' + what + ' by ' + from + '. ' + (E.isAcc(s) ? 'Card and event moves never set off another space' : 'Card and event moves only count on maps') + ', so it didn\'t apply', cls: spared ? 'good' : '' };
       }
       case 'reshuffle': return { html: 'The card deck was reshuffled' };
-      case 'pass': { var nm = (e.over || []).map(function (q) { return s.players[q] ? '<b>' + esc(s.players[q].name) + '</b>' : ''; }).filter(Boolean); return nm.length ? { html: 'Passed ' + (nm.length > 2 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm.join(' and ')), cls: 'good' } : null; }
+      case 'pass': { var nm = E.passedOver(s, e).map(function (q) { return '<b>' + esc(s.players[q].name) + '</b>'; }); return nm.length ? { html: 'Passed ' + (nm.length > 2 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm.join(' and ')), cls: 'good' } : null; }
       default: return null;
     }
   }
@@ -913,7 +913,7 @@
   var SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
   // AccSaber games: the mission moments are their clears, so they can be reacted to and shared too.
   var REACTABLE = { cleared: 1, escaped: 1, card: 1, move: 1, start: 1, warp: 1, pass: 1, skip: 1, 'lost-turn': 1, join: 1, 'gate-closed': 1, 'shield-used': 1, mission: 1, weekly: 1, 'lifeline-back': 1 };
-  function shareable(e) { return e.pid === store.me && (e.t === 'cleared' || e.t === 'escaped' || e.t === 'pass' || e.t === 'start' || (e.t === 'warp') || (e.t === 'move' && Math.abs(e.n) >= 3) || e.t === 'card' || e.t === 'weekly' || e.t === 'lifeline-back'); }
+  function shareable(e) { return e.pid === store.me && (e.t === 'cleared' || e.t === 'escaped' || (e.t === 'pass' && E.passedOver(st(), e).length) || e.t === 'start' || (e.t === 'warp') || (e.t === 'move' && Math.abs(e.n) >= 3) || e.t === 'card' || e.t === 'weekly' || e.t === 'lifeline-back'); }
   // Who reacts from this browser: your player, or (live) anyone signed in and let in, joined or not.
   function rxMe() {
     var p = me(); if (p) return p;
@@ -1256,7 +1256,7 @@
           case 'skip': sfx.bad(); FX.zzz(svgEl, here()); toast(e.turns > 1 ? 'You lose ' + e.turns + ' turns.' : 'You lose a turn.', 'bad'); return wait(900);
           case 'shield-used': sfx.good(); FX.shield(svgEl, here()); toast('Your protection blocked that setback.', 'good'); return wait(700);
           case 'gate-closed': FX.pop(svgEl, here(), '\uD83D\uDD12 Gate closed', 'gold'); return wait(900);
-          case 'pass': { var names = (e.over || []).map(function (q) { return st().players[q] ? st().players[q].name : ''; }).filter(Boolean); if (!names.length) return; sfx.good(); FX.burst(svgEl, here(), '#ffd34d'); FX.pop(svgEl, here(), 'Passed ' + (names.length > 2 ? names.length + ' players' : names.join(' & ')) + '!', 'gold'); return wait(1000); }
+          case 'pass': { var names = E.passedOver(st(), e).map(function (q) { return st().players[q].name; }); if (!names.length) return; sfx.good(); FX.burst(svgEl, here(), '#ffd34d'); FX.pop(svgEl, here(), 'Passed ' + (names.length > 2 ? names.length + ' players' : names.join(' & ')) + '!', 'gold'); return wait(1000); }
           case 'again': toast('You get another roll today.', 'good'); return;
           case 'escaped': escaped = e; return;
           default: return;
@@ -1483,7 +1483,7 @@
     var since = Date.now() - 48 * 3600e3, grudges = [];
     (s.events || []).forEach(function (e) {
       if (e.t !== 'pass' || !e.pid || new Date(e.at).getTime() < since || !where[e.pid]) return;
-      (e.over || []).forEach(function (q) { if (where[q] === where[e.pid]) grudges.push([e.pid, q]); });
+      E.passedOver(s, e).forEach(function (q) { if (where[q] === where[e.pid]) grudges.push([e.pid, q]); });
     });
     if (grudges.length && Math.random() < .6) {
       var gm = grudges[Math.floor(Math.random() * grudges.length)]; a = gm[0]; b = gm[1];
@@ -1595,7 +1595,7 @@
     var o = t ? { missions: t.missions || 0, weeklies: t.weeklies || 0, rolls: t.rolls, total: t.total, clears: t.clears, accs: [], accSum: t.accSum, accN: t.accN, best: t.best, lost: t.lost, gained: t.gained, cards: t.cards, turnsLost: t.turnsLost, passed: t.passed, passedBy: t.passedBy }
       : { missions: 0, weeklies: 0, rolls: 0, total: 0, clears: 0, accs: [], accSum: 0, accN: 0, best: null, lost: 0, gained: 0, cards: 0, turnsLost: 0, passed: 0, passedBy: 0 };
     s.events.forEach(function (e) {
-      if (e.t === 'pass' && (e.over || []).indexOf(pid) >= 0) o.passedBy++;
+      if (e.t === 'pass' && E.passedOver(s, e).indexOf(pid) >= 0) o.passedBy++;
       if (e.pid !== pid) return;
       switch (e.t) {
         case 'roll': o.rolls++; o.total += e.n; pos = Math.min(last, (e.from == null ? pos : e.from) + e.n); break;
@@ -1606,7 +1606,7 @@
         case 'host-reset': pos = -1; break;
         case 'card': o.cards++; break;
         case 'lost-turn': o.turnsLost++; break;
-        case 'pass': o.passed += (e.over || []).length; break;
+        case 'pass': o.passed += E.passedOver(s, e).length; break;
         case 'mission': o.missions++; break;
         case 'weekly': o.weeklies++; break;
         case 'cleared':
@@ -1736,7 +1736,7 @@
     if (ev.t === 'weekly') { o.kicker = 'AccSaber'; o.headline = 'Weekly mission done'; o.sub = 'Bonus roll earned'; return Promise.resolve(o); }
     if (ev.t === 'lifeline-back') { o.kicker = 'AccSaber'; o.headline = 'Both dailies done'; o.sub = 'A lifeline back'; return Promise.resolve(o); }
     if (ev.t === 'escaped') { o.kicker = 'The ' + t.goal; o.headline = t.words.escaped; o.sub = ordinal(ev.place) + ' place on day ' + ev.day; }
-    else if (ev.t === 'pass') { o.kicker = 'Overtake'; o.headline = 'Passed ' + (ev.over || []).map(function (q) { return s.players[q] ? s.players[q].name : ''; }).filter(Boolean).join(' & '); var at = posAt(s, ev); o.sub = spacesLeft(at != null ? E.routeOf(s, p).length - 1 - at : E.remaining(s, p)) + ' to go'; }
+    else if (ev.t === 'pass') { o.kicker = 'Overtake'; o.headline = 'Passed ' + E.passedOver(s, ev).map(function (q) { return s.players[q].name; }).join(' & '); var at = posAt(s, ev); o.sub = spacesLeft(at != null ? E.routeOf(s, p).length - 1 - at : E.remaining(s, p)) + ' to go'; }
     else if (ev.t === 'start') { o.kicker = 'Ouch'; o.headline = 'Back to the start'; o.sub = kind ? kind.title : ''; }
     else if (ev.t === 'warp') { var fwd = sp && sp.kind === 'swim'; o.kicker = fwd ? 'Lucky break' : 'Swept away'; o.headline = fwd ? 'Carried ahead' : 'Carried away'; o.sub = 'Now at ' + spaceName(s.board.spaces[ev.to]); }
     else if (ev.t === 'move') { o.kicker = ev.n > 0 ? 'Boost' : 'Setback'; o.headline = ev.n > 0 ? 'Jumped ahead ' + ev.n : 'Pushed back ' + (-ev.n); o.sub = kind ? kind.title : ''; }
@@ -2080,10 +2080,10 @@
         else if (e.t === 'claim-rejected') mine.push('❌ The host could not confirm your run');
         else if (e.t === 'lost-turn') mine.push('💤 You sat out day ' + e.day);
         else if (e.t === 'host-move' || e.t === 'host-reset') mine.push('🧹 The host moved your token');
-        else if (e.t === 'pass') mine.push('⚡ You passed ' + (e.over || []).map(function (q) { return s.players[q] ? '<b>' + esc(s.players[q].name) + '</b>' : ''; }).filter(Boolean).join(' and '));
+        else if (e.t === 'pass' && E.passedOver(s, e).length) mine.push('⚡ You passed ' + E.passedOver(s, e).map(function (q) { return '<b>' + esc(s.players[q].name) + '</b>'; }).join(' and '));
         return;
       }
-      if (e.t === 'pass' && (e.over || []).indexOf(store.me) >= 0) { mine.push('⚡ <b>' + who(e) + '</b> passed you'); return; }
+      if (e.t === 'pass' && E.passedOver(s, e).indexOf(store.me) >= 0) { mine.push('⚡ <b>' + who(e) + '</b> passed you'); return; }
       if (e.t === 'card') cards++;
       if (e.t === 'escaped') others.push('🎉 <b>' + who(e) + '</b> ' + fw().did + ', ' + ordinal(e.place) + ' place');
       else if (e.t === 'start') others.push('↩️ <b>' + who(e) + '</b> got sent back to the start');

@@ -263,6 +263,21 @@
     return Math.max(0, (p.pos + 1) / r.length);
   }
   function remaining(s, p) { var r = routeOf(s, p); return r.length ? (r.length - 1 - p.pos) : null; }
+  // Spaces left only compare between players who walk the same spaces to the exit: the same route,
+  // or both already on the stretch the routes share at the end. The routes differ in length, so
+  // anywhere else "ahead", "behind" and "passed" would say nothing real.
+  function sharedTail(s, a, b) {
+    var x = s.board.routes[a] || [], y = s.board.routes[b] || [], k = 0;
+    while (k < x.length && k < y.length && x[x.length - 1 - k] === y[y.length - 1 - k]) k++;
+    return k;
+  }
+  function sameTrackLeft(s, ra, la, rb, lb) {
+    if (!ra || !rb) return false;
+    if (ra === rb) return true;
+    var k = sharedTail(s, ra, rb);
+    return la != null && lb != null && la < k && lb < k;
+  }
+  function sameTrack(s, a, b) { return !!(a && b) && sameTrackLeft(s, a.route, remaining(s, a), b.route, remaining(s, b)); }
 
   function emit(s, p, ev) {
     ev.id = ++s.seq; ev.pid = p ? p.id : null; ev.day = s.day; ev.at = ev.at || now();
@@ -326,15 +341,21 @@
     s.order.forEach(function (pid) { var q = s.players[pid]; if (q.route) m[pid] = q.finished ? -1 : remaining(s, q); });
     return m;
   }
-  // After a roll: who this player moved past in the standings.
+  // After a roll: who this player really moved past (same track only, see sameTrack).
+  // same: true marks passes logged this way; older ones could name players on the other route.
   function passCheck(s, p, before) {
     if (p.finished || before[p.id] == null) return;
     var mine = remaining(s, p), over = [];
     Object.keys(before).forEach(function (q) {
-      if (q === p.id || before[q] < 0 || !s.players[q] || s.players[q].finished) return;
+      if (q === p.id || before[q] < 0 || !s.players[q] || s.players[q].finished || !sameTrack(s, p, s.players[q])) return;
       if (before[q] < before[p.id] && mine < remaining(s, s.players[q])) over.push(q);
     });
-    if (over.length) emit(s, p, { t: 'pass', over: over });
+    if (over.length) emit(s, p, { t: 'pass', over: over, same: true });
+  }
+  // Who a pass event went past. Older passes keep only players on the passer's own route.
+  function passedOver(s, e) {
+    var p = s.players[e.pid];
+    return (e.over || []).filter(function (q) { var o = s.players[q]; return o && (e.same || (p && o.route === p.route)); });
   }
 
   // ---- rolling ---------------------------------------------------------------
@@ -907,7 +928,7 @@
   function foldEvent(s, e) {
     var T = (s.tally = s.tally || {});
     if (e.pid) (T.ev = T.ev || {})[e.id] = e.pid;   // so reactions on it still count after it's gone
-    if (e.t === 'pass') (e.over || []).forEach(function (q) { if (s.players[q]) tallyFor(s, q).passedBy++; });
+    if (e.t === 'pass') passedOver(s, e).forEach(function (q) { tallyFor(s, q).passedBy++; });
     if (e.t === 'day') {   // who was dead last when this day began (for the Comeback badge)
       var racers = s.order.filter(function (pid) { return s.players[pid].route; });
       if (racers.length >= 4) {
@@ -928,7 +949,7 @@
       case 'host-reset': t.pos = -1; break;
       case 'card': t.cards++; break;
       case 'lost-turn': t.turnsLost++; break;
-      case 'pass': t.passed += (e.over || []).length; break;
+      case 'pass': t.passed += passedOver(s, e).length; break;
       case 'shield-used': t.flags.shield = 1; break;
       case 'mission': t.missions = (t.missions || 0) + 1; t.days[e.day] = 1; break;
       case 'weekly': t.weeklies = (t.weeklies || 0) + 1; break;
@@ -1067,7 +1088,7 @@
     canRoll: canRoll, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate,
     completeTask: completeTask, claimTask: claimTask, rejectClaim: rejectClaim, matchScores: matchScores, improveClears: improveClears,
     setPosition: setPosition, hostCard: hostCard, resetPlayer: resetPlayer,
-    routeOf: routeOf, spaceAt: spaceAt, progress: progress, remaining: remaining, exitIndex: exitIndex,
+    routeOf: routeOf, spaceAt: spaceAt, progress: progress, remaining: remaining, sameTrack: sameTrack, sameTrackLeft: sameTrackLeft, passedOver: passedOver, exitIndex: exitIndex,
     cardById: cardById, publicState: publicState, allMapKeys: allMapKeys, checkBoard: checkBoard,
     nextCutoff: nextCutoff, shuffle: shuffle, clone: clone, startGame: startGame, upgradeBonus: upgradeBonus,
     endGame: endGame, ranking: ranking, hallEntry: hallEntry, tallyOf: tallyOf, foldEvent: foldEvent, addToHall: addToHall, hallTotals: hallTotals, UNDOABLE: UNDOABLE, hostLabel: hostLabel, positionsBefore: positionsBefore, reminderFor: reminderFor, localHour: localHour, remindHour: remindHour, reminderTime: reminderTime

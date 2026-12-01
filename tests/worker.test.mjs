@@ -642,6 +642,25 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   E.setPosition(g.state, 'd3', 12); await g.discordFeed();
   const lead = (all(g).match(/👑[^"]*/) || [''])[0];
   assert(/passes \*\*P1\*\* for the lead on day 1, 2\d spaces from the cabin! P1 is 7 spaces behind\./.test(lead), 'leader line: ' + lead);
+  // across routes the lead changes hands without "passes" or "behind", and the recap gives no gap: the routes differ in length
+  {
+    const h = await make('snowy', GENX, false, null);
+    h.state.players.d3.route = 'riskier';
+    clock = h.state.startsAt; E.startGame(h.state, clock); h.meta.nextCutoff = E.nextCutoff(h.state.settings, clock);
+    await h.discordFeed();
+    E.setPosition(h.state, 'd1', 20); await h.discordFeed();
+    const lx = (all(h).match(/👑[^"]*/) || [''])[0];
+    assert(/takes the lead from \*\*P3\*\* on day 1, 21 spaces from the cabin!$/.test(lx), 'cross-route leader line: ' + lx);
+    const mv = (pid, to) => h.state.events.push({ id: ++h.state.seq, pid, day: 1, at: clock, t: 'move', to });
+    h.state.events.push({ id: ++h.state.seq, pid: 'd1', day: 1, at: clock, t: 'roll', n: 1 });
+    mv('d1', 20); mv('d3', 12);
+    const front = async () => JSON.stringify(await h.recapCard(1)).match(/leads, [^"]*/)[0];
+    let fr = await front();
+    assert(/P1 is next, 21 spaces from the cabin\./.test(fr) && !/ back\./.test(fr), 'cross-route recap: ' + fr);
+    mv('d1', 35); mv('d2', 30);
+    fr = await front();
+    assert(/^leads, 6 spaces from the cabin\. P2 is 5 back\./.test(fr), 'same-route recap keeps the gap: ' + fr);
+  }
   // the end post's best score says Expert+, like the other posts
   g.state.events.push({ id: ++g.state.seq, pid: 'd1', day: g.state.day, at: clock, t: 'cleared', bsr: ['abc'], proof: { acc: 0.97, diff: 'ExpertPlus' } });
   E.endGame(g.state, clock); await g.announceEnd();

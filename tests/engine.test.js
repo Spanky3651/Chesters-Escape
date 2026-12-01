@@ -564,6 +564,40 @@ assert.strictEqual(cardsSeen.size, 20);
   assert.strictEqual(E.hallEntry(s).top.length, 3, 'no tie: the usual top 3');
   console.log('removal renumber, AccSaber jump card and podium ties ok');
 }
+// 4. the routes differ in length: passes and ahead/behind only between players on the same track
+{
+  const make = (seed) => {
+    const s = newGame('cemetery', seeded(seed));
+    [['a', 'riskier'], ['c', 'longer'], ['d', 'riskier']].forEach(([id, r]) => { E.addPlayer(s, { id, name: id }); E.chooseRoute(s, id, r); });
+    E.startGame(s);
+    return s;
+  };
+  let s = make(1);
+  const A = s.players.a, Cc = s.players.c, D = s.players.d;
+  assert(!E.sameTrack(s, A, Cc), 'players on different routes do not compare');
+  assert(E.sameTrack(s, A, D), 'players on the same route compare');
+  A.pos = E.exitIndex(s, A) - 2; Cc.pos = E.exitIndex(s, Cc) - 1;
+  assert(E.sameTrack(s, A, Cc), 'both on the stretch the routes share compare');
+  A.pos = E.exitIndex(s, A) - 3;
+  assert(!E.sameTrack(s, A, Cc), 'one still before the shared stretch does not');
+  assert.deepStrictEqual(E.passedOver(s, { pid: 'a', over: ['c', 'd'] }), ['d'], 'an older pass drops the other route');
+  assert.deepStrictEqual(E.passedOver(s, { pid: 'a', over: ['c'], same: true }), ['c'], 'a pass logged on the same track stays');
+  let passedD = 0;
+  for (let g = 1; g <= 40; g++) {
+    s = make(g);
+    s.players.a.pos = 0;                                   // riskier: 26 to go
+    s.players.c.pos = E.exitIndex(s, s.players.c) - 25;    // longer: 25 to go
+    s.players.d.pos = 1;                                   // riskier: 25 to go
+    const r = E.roll(s, 'a', { rng: seeded(g * 7) });
+    r.events.filter((e) => e.t === 'pass').forEach((e) => {
+      assert(!e.over.includes('c'), 'no pass over a player on the other route');
+      assert(e.same, 'new passes are marked same-track');
+      if (e.over.includes('d')) passedD++;
+    });
+  }
+  assert(passedD > 0, 'passes on the same route still happen');
+  console.log('same-track passes ok');
+}
 console.log('all engine tests passed');
 require('./themes.test.js');
 require('./playbook.test.js');

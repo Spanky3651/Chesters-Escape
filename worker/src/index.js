@@ -844,8 +844,10 @@ export class Game extends DurableObject {
     if (lead && f.leader && lead !== f.leader && s.status === 'running' && !s.players[lead].finished && f.leadDay !== s.day) {
       const r = E.ranking(s)[0];
       f.leadDay = s.day;
-      const was = E.ranking(s).find((x) => x.pid === f.leader), gap = r && was && !was.escaped ? was.left - r.left : 0;
-      if (!queue('leader', s.day, `👑 **${name(lead)}** passes **${name(f.leader)}** for the lead on day ${s.day}` + (r ? `, ${plural(r.left, 'space')} from the ${goal}` : '') + '!' + (r && gap > 0 ? ` ${name(f.leader)} is ${plural(gap, 'space')} behind.` : ''))) { f.leadDay = null; return; }
+      // "passes" and "N spaces behind" only between players on the same track: the routes differ in length.
+      const was = E.ranking(s).find((x) => x.pid === f.leader), same = E.sameTrack(s, s.players[lead], s.players[f.leader]);
+      const gap = same && r && was && !was.escaped ? was.left - r.left : 0;
+      if (!queue('leader', s.day, `👑 **${name(lead)}** ${same ? 'passes' : 'takes the lead from'} **${name(f.leader)}**${same ? ' for the lead' : ''} on day ${s.day}` + (r ? `, ${plural(r.left, 'space')} from the ${goal}` : '') + '!' + (r && gap > 0 ? ` ${name(f.leader)} is ${plural(gap, 'space')} behind.` : ''))) { f.leadDay = null; return; }
     }
     if (lead) f.leader = lead;
     // A race for the exit: two or more players within one roll while the podium still lets one out a day.
@@ -971,7 +973,11 @@ export class Game extends DurableObject {
     if (racing.length && s.status === 'running') {
       const a = racing[0], tied = racing.filter((r) => r.left === a.left), next = racing.find((r) => r.left > a.left);
       const head = tied.length > 1 ? `${list(tied.map((r) => '**' + name(r.pid) + '**'))} are tied for the lead` : `**${name(a.pid)}** leads`;
-      fields.push({ name: '👑 Out front', value: clip(`${head}, ${plural(a.left, 'space')} from the ${goal}.` + (next ? ` ${list(racing.filter((r) => r.left === next.left).map((r) => name(r.pid)))} ${racing.filter((r) => r.left === next.left).length > 1 ? 'are' : 'is'} ${next.left - a.left} back.` : '')), inline: false });
+      // "N back" only when the next players walk the same spaces as the leader; another route is a different length.
+      const nx = next ? racing.filter((r) => r.left === next.left) : [], route = (pid) => s.players[pid].route;
+      const close = nx.length && nx.every((r) => tied.every((t) => E.sameTrackLeft(s, route(t.pid), t.left, route(r.pid), r.left)));
+      const after = !nx.length ? '' : ` ${list(nx.map((r) => name(r.pid)))} ${nx.length > 1 ? 'are' : 'is'} ` + (close ? `${next.left - a.left} back.` : `next, ${plural(next.left, 'space')} from the ${goal}.`);
+      fields.push({ name: '👑 Out front', value: clip(`${head}, ${plural(a.left, 'space')} from the ${goal}.` + after), inline: false });
     }
     const missions = evs.filter((e) => e.t === 'mission').length;
     const desc = (E.isAcc(s) ? `${plural(rolls, 'roll')} and ${plural(missions, 'daily mission')} finished on day ${day}.` : `${plural(rolls, 'roll')} and ${plural(clears, 'map')} cleared on day ${day}.`) + (s.status === 'running' ? (E.isAcc(s) ? ` Day ${s.day} is open: finish a daily mission and roll your d4!` : ` Day ${s.day} is open, roll your d4!`) : '');
