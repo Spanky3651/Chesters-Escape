@@ -34,6 +34,7 @@
     cutoffMinute: 59,
     timeZone: 'America/New_York',
     remindHour: 19,          // roll reminders for players who turned them on (null = off)
+    missionPush: true,       // AccSaber mode: push a player when the game finds their daily mission, weekly bonus or lifeline back
     accsaber: false          // AccSaber mode: no maps, a daily AccSaber mission earns the day's roll
   };
 
@@ -764,6 +765,7 @@
     var cr = canRoll(s, pid);
     // A saved weekly bonus is kept until used, so it never needs a reminder of its own.
     if (cr.ok && cr.bonus) { if (p.rolledDay === s.day) return null; cr = { ok: false, code: 'mission' }; }
+    if (cr.ok && isAcc(s) && accDaily(s, p)) return { title: 'Your roll is waiting', body: 'Your daily mission unlocked today\'s roll. Roll before the day turns over.' };
     if (cr.ok) return { title: 'Your roll is waiting', body: 'You haven\'t rolled today. The day turns over at the cutoff.' };
     if (cr.code === 'mission') return { title: 'Your roll is waiting', body: 'Finish an AccSaber daily mission to unlock today\'s roll' + (lifeLeft(p) > 0 ? ', or use a lifeline if your dailies are too hard.' : '.') };
     return null;
@@ -992,7 +994,7 @@
       case 'signups': return a.closed ? 'Closed sign-ups' : 'Opened sign-ups';
       case 'hide': return a.on ? (a.until ? 'Set the reveal time' : 'Hid the board') : 'Revealed the board';
       case 'clearRoute': return 'Cleared ' + nm + '’s route';
-      case 'settings': return a.patch && 'remindHour' in a.patch ? 'Changed roll reminders' : 'Changed the rules';
+      case 'settings': return a.patch && 'remindHour' in a.patch ? 'Changed roll reminders' : a.patch && 'missionPush' in a.patch ? 'Changed mission pushes' : 'Changed the rules';
       case 'theme': return 'Changed the theme';
       case 'newGame': return a.signup ? 'Moved the game to another board' : 'Started a new game';
       case 'schedule': return a.startsAt == null ? 'Canceled the countdown' : 'Changed the start time';

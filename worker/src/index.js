@@ -1202,14 +1202,14 @@ export class Game extends DurableObject {
         case 'roll': {
           this.mine(s, pid);
           // AccSaber mode: a roll still locked looks for a newly finished mission first.
-          if (E.isAcc(s) && (a.lifeline || ['mission', 'paused'].includes(E.canRoll(s, pid).code))) await this.accRefresh();
+          if (E.isAcc(s) && (a.lifeline || ['mission', 'paused'].includes(E.canRoll(s, pid).code))) await this.accRefresh({ by: pid });
           // Map game: a player paused for leaving the BeatLeader clan may have added it back.
           if (s.players[pid] && s.players[pid].paused === 'bl') await this.blClanCheck([pid]);
           result = E.roll(s, pid, { rng, lifeline: !!a.lifeline }); delete result.player; break;
         }
         case 'verify':
           this.mine(s, pid);
-          if (E.isAcc(s)) { await this.accRefresh(); const p = s.players[pid]; result = { acc: { daily: E.accDaily(s, p), bonus: p.accBonus || 0, lifelines: E.lifeLeft(p), canRoll: E.canRoll(s, pid).ok, paused: !!p.paused } }; break; }
+          if (E.isAcc(s)) { await this.accRefresh({ by: pid }); const p = s.players[pid]; result = { acc: { daily: E.accDaily(s, p), bonus: p.accBonus || 0, lifelines: E.lifeLeft(p), canRoll: E.canRoll(s, pid).ok, paused: !!p.paused } }; break; }
           if (s.players[pid] && s.players[pid].paused === 'bl') await this.blClanCheck([pid]);
           result = { cleared: await this.check(pid), paused: !!(s.players[pid] && s.players[pid].paused) }; break;
         case 'claim': {
@@ -1219,7 +1219,7 @@ export class Game extends DurableObject {
           break;
         }
         // host
-        case 'advance': if (s.status !== 'running') return { error: 'The game has not started yet.' }; if (E.isAcc(s)) await this.accRefresh({ force: true }).catch(() => false); E.advanceDay(s); this.meta.nextCutoff = E.nextCutoff(s.settings); result = { day: s.day }; break;
+        case 'advance': if (s.status !== 'running') return { error: 'The game has not started yet.' }; if (E.isAcc(s)) await this.accRefresh({ force: true, cutoff: true }).catch(() => false); E.advanceDay(s); this.meta.nextCutoff = E.nextCutoff(s.settings); result = { day: s.day }; break;
         case 'approve': result = E.completeTask(s, a.pid, a.task, { by: 'host' }); break;
         case 'reject': E.rejectClaim(s, a.pid, a.task); break;
         case 'setpos': E.setPosition(s, a.pid, Number(a.pos), { apply: !!a.apply }); break;
@@ -1244,7 +1244,7 @@ export class Game extends DurableObject {
         case 'settings': {
           // AccSaber mode is locked in once the game starts: the rules can't switch mid-game.
           if (a.patch && 'accsaber' in a.patch && s.status === 'running' && !!a.patch.accsaber !== !!s.settings.accsaber) return { error: "AccSaber mode can't change while the game is running. Set it before the start or for the next game." };
-          const allowed = ['exactFinish', 'oneFinishPerDay', 'oneRollPerDay', 'cutoffHour', 'cutoffMinute', 'timeZone', 'remindHour', 'accsaber'];
+          const allowed = ['exactFinish', 'oneFinishPerDay', 'oneRollPerDay', 'cutoffHour', 'cutoffMinute', 'timeZone', 'remindHour', 'accsaber', 'missionPush'];
           for (const k of Object.keys(a.patch || {})) if (allowed.includes(k)) s.settings[k] = a.patch[k];
           // AccSaber mode follows AccSaber's day: it turns over at their daily reset, 4:00 AM UTC.
           if (a.patch && 'accsaber' in a.patch) {
@@ -1610,6 +1610,24 @@ export class Game extends DurableObject {
     if (gone.size) this.meta.push = (this.meta.push || []).filter((x) => !gone.has(x.endpoint));
     return { sent, failed };
   }
+  // What the "Notifications are on" push says this device will get. Players hear about mission pushes
+  // (AccSaber games, unless the host turned them off) and the roll reminder at their own time, if it's on.
+  pushTestBody(user, sub) {
+    const s = this.state, acc = E.isAcc(s), mp = acc && s.settings.missionPush !== false, h = E.remindHour(s);
+    let at = '';
+    if (h != null && this.meta.nextCutoff) {
+      const tz = validZone(sub && sub.tz) || (acc ? E.DEFAULTS.timeZone : s.settings.timeZone);
+      try { at = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(E.reminderTime(this.meta.nextCutoff, h, tz))).replace(':00', ''); } catch { at = ''; }
+    }
+    const mission = 'tell you when your daily mission unlocks your roll';
+    if (user.isHost) {
+      const host = acc ? 'This device will hear when someone signs up, asks to join or is waiting to get in.' : 'This device will hear when someone signs up, is waiting to get in or has a run to approve.';
+      return host + (mp && s.players[this.pidFor(user)] ? ' It will also ' + mission + '.' : '');
+    }
+    if (mp) return 'This device will ' + mission + (at ? ', and nudge you at ' + at + ' if your roll is still waiting.' : '.');
+    if (at) return 'This device will remind you at ' + at + ' when your roll or ' + (acc ? 'daily mission' : 'map') + ' is waiting.';
+    return 'This device is set up. The host has turned off reminders for this game.';
+  }
   async pushOp(user, op, body) {
     this.useClan(user);
     this.game();
@@ -1636,7 +1654,8 @@ export class Game extends DurableObject {
     }
     if (op === 'test') {
       const ep = String(body && body.endpoint || '');
-      const r = await this.pushTo((this.meta.push || []).filter((x) => x.uid === user.id && (!ep || x.endpoint === ep)), { title: 'Notifications are on', body: user.isHost ? (E.isAcc(this.state) ? 'This device will hear when someone signs up, asks to join or is waiting to get in.' : 'This device will hear when someone signs up, is waiting to get in or has a run to approve.') : 'This device will remind you when your roll or ' + (E.isAcc(this.state) ? 'daily mission' : 'map') + ' is waiting.', tag: 'test' });
+      const subs = (this.meta.push || []).filter((x) => x.uid === user.id && (!ep || x.endpoint === ep));
+      const r = await this.pushTo(subs, { title: 'Notifications are on', body: this.pushTestBody(user, subs[0]), tag: 'test' });
       await this.save();
       if (r.sent) return { ok: true, sent: r.sent };
       return { error: r.failed ? 'The push did not go through. Turn notifications off and on again on this device.' : 'Turn on notifications on this device first.' };
@@ -1790,6 +1809,44 @@ export class Game extends DurableObject {
     }
     return { counts, known };
   }
+  // AccSaber mode: a push to each player when a read finds their daily mission, a weekly bonus roll or a
+  // lifeline back (host switch: settings.missionPush, on unless set to false). Skipped: the daily push from
+  // the read at the day's turn (that day is over) or from the player's own check (the page already said so),
+  // and for a player who already rolled today or can't roll. Queued so a run that is out of outside
+  // requests sends the rest on the next one; anything older than two hours is dropped.
+  accPushQueue(evs, opts = {}) {
+    const s = this.state;
+    if (!E.isAcc(s) || s.status !== 'running' || s.settings.missionPush === false || !evs.length) return;
+    const q = (this.meta.accPushQ = this.meta.accPushQ || []), at = Date.now();
+    for (const e of evs) {
+      const p = e.pid && s.players[e.pid];
+      if (!p || p.finished || !/^d\d+$/.test(e.pid)) continue;
+      let msg = null;
+      if (e.t === 'mission') {
+        if (opts.cutoff || e.pid === opts.by || p.rolledDay === s.day || !E.canRoll(s, e.pid).ok) continue;
+        msg = { title: 'Daily mission found', body: 'Your roll is unlocked. Roll your d4.', tag: 'mission-' + e.day };
+      } else if (e.t === 'weekly' && !e.host) {
+        msg = { title: 'Weekly bonus roll saved', body: 'You finished a weekly mission. Use the bonus roll any day this game.', tag: 'weekly-' + E.accWeek(e.at) };
+      } else if (e.t === 'lifeline-back') {
+        msg = { title: 'Lifeline back', body: 'You finished both dailies' + (opts.cutoff ? '' : ' today') + '. You have ' + E.lifeLeft(p) + ' of ' + E.LIFELINES + ' lifelines.', tag: 'life-' + e.day };
+      }
+      if (msg) { q.push({ uid: e.pid.slice(1), at, ...msg, title: msg.title + ' in ' + s.title }); this.dirty = true; }
+    }
+  }
+  async accPushFlush() {
+    const q = this.meta.accPushQ;
+    if (!q || !q.length) return;
+    const now = Date.now(), left = [];
+    for (const m of q) {
+      if (now - m.at > 2 * HOUR) continue;
+      const subs = (this.meta.push || []).filter((x) => x.uid === m.uid);
+      if (!subs.length) continue;
+      if (left.length || !this.take(subs.length)) { left.push(m); continue; }
+      await this.pushTo(subs, { title: m.title, body: m.body, tag: m.tag });
+    }
+    if (left.length) this.meta.accPushQ = left; else delete this.meta.accPushQ;
+    this.dirty = true;
+  }
   // One AccSaber read at a time: a check that comes in while one is running waits for it and uses
   // its result, instead of getting "no mission yet" from counts that are about to change.
   accRefresh(opts = {}) {
@@ -1824,7 +1881,10 @@ export class Game extends DurableObject {
       clanWant = '';
       if (!this.meta.clanWarned) { this.meta.clanWarned = Date.now(); await this.notifyHosts({ title: 'Clan check is off', body: 'Nobody in the game shows up in the ' + this.clan().accClanName + ' on AccSaber, so nobody was paused. The clan may have a new name on AccSaber.', tag: 'clan-off' }); }
     } else if (this.meta.clanWarned) delete this.meta.clanWarned;
+    const seq0 = s.seq;
     if (E.accUpdate(s, counts, opts.at || now, known, !!opts.rebase && known.d, clanWant)) this.dirty = true;
+    this.accPushQueue(s.events.filter((e) => e.id > seq0), opts);
+    await this.accPushFlush();
     return known.d;
   }
   async check(pid) {
@@ -1951,7 +2011,7 @@ export class Game extends DurableObject {
       // late (and not seen yet because nobody had the page open) still counts for that day and week.
       // AccSaber's list lags about 10 minutes, so a mission in the last minutes counts for the new day.
       const cut = this.meta.nextCutoff;
-      if (E.isAcc(s)) await this.accRefresh({ force: true, at: cut - 1000 }).catch(() => false);
+      if (E.isAcc(s)) await this.accRefresh({ force: true, at: cut - 1000, cutoff: true }).catch(() => false);
       if (s.status !== 'running' || this.meta.nextCutoff !== cut) return;
       E.advanceDay(s);
       this.meta.nextCutoff = E.nextCutoff(s.settings, now + 1000); this.dirty = true;
@@ -1971,6 +2031,7 @@ export class Game extends DurableObject {
     // AccSaber mode: keep everyone's mission counts fresh even when nobody has the page open, so the
     // reminders, the thread and the day's last read work from current counts.
     if (E.isAcc(s) && (s.status === 'running' || s.status === 'signup') && (this.budget == null || this.budget >= 20)) await this.accRefresh().catch(() => false);
+    if (E.isAcc(s)) await this.accPushFlush().catch(() => {});   // pushes a busy run couldn't send
     if (s.status === 'signup' && (this.budget == null || this.budget >= 20)) await this.accVet().catch(() => {});
     if (s.status === 'running' && (this.budget == null || this.budget >= 20)) await this.blClanSweep().catch(() => {});
     // A day cut short (the November 2026 clock change): bonus rolls for whoever missed it, once.

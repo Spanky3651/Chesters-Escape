@@ -522,7 +522,7 @@
     el.style.setProperty('--c', col);
     badgeNotice(p, bl);
     // Roll reminders live behind the bell in the header.
-    var rb = $('remBtn'), wantRem = store.mode === 'live' && store.canPlay && !p.finished && s.status !== 'finished' && E.remindHour(s) != null;
+    var rb = $('remBtn'), wantRem = store.mode === 'live' && store.canPlay && !p.finished && s.status !== 'finished' && pushOffer(s);
     if (rb.hidden === wantRem) { rb.hidden = !wantRem; if (!wantRem) closeRem(); }
     fillPush();
   }
@@ -2126,7 +2126,7 @@
       tip('<span class="hw-rx">' + RX_ICON + '</span>', 'Tap the smiley in the game thread to react to other players. Press and hold a reaction to see who sent it.') +
       tip('<span class="hw-dot"></span>', 'A green dot means that player has the game open.') +
       tip('▶️', 'Coming back? Watch the moves you missed.') +
-      (store.mode === 'live' && E.remindHour(s) != null ? tip('🔔', 'Tap the bell for a reminder when you haven\'t rolled.') : '') +
+      (store.mode === 'live' && missionPush(s) ? tip('🔔', 'Tap the bell to get a notification when your daily mission unlocks your roll.') : store.mode === 'live' && E.remindHour(s) != null ? tip('🔔', 'Tap the bell for a reminder when you haven\'t rolled.') : '') +
       // only when this board has something to tap (custom board art replaces the props and hero)
       (document.querySelector('.board-svg .egg') ? tip('👀', 'Some things on the board tap back.') : '') + '</ul>';
     modal('How to play',
@@ -2955,8 +2955,9 @@
         }).join('') +
         (dc.hooked ? '<div class="row" style="margin-top:10px"><button type="button" class="btn small ghost" data-h="discordtest">Send a test post</button></div>' : '') + '</section>';
     }
-    T.alerts += '<section class="hsec"><h3>Roll reminders' + (over ? ' <span class="why">for the next game</span>' : '') + '</h3><label class="start-field"><span>Push reminder for players who turn on notifications</span><select id="remindSel"><option value=""' + (E.remindHour(s) == null ? ' selected' : '') + '>Off</option>' +
-      [17, 18, 19, 20, 21, 22].map(function (h) { return '<option value="' + h + '"' + (E.remindHour(s) === h ? ' selected' : '') + '>' + hourLabel(h) + ' in each player\'s own time</option>'; }).join('') + '</select></label></section>';
+    T.alerts += '<section class="hsec"><h3>' + (E.isAcc(s) ? 'Player notifications' : 'Roll reminders') + (over ? ' <span class="why">for the next game</span>' : '') + '</h3><label class="start-field"><span>Push reminder for players who turn on notifications</span><select id="remindSel"><option value=""' + (E.remindHour(s) == null ? ' selected' : '') + '>Off</option>' +
+      [17, 18, 19, 20, 21, 22].map(function (h) { return '<option value="' + h + '"' + (E.remindHour(s) === h ? ' selected' : '') + '>' + hourLabel(h) + ' in each player\'s own time</option>'; }).join('') + '</select></label>' +
+      (E.isAcc(s) ? '<label class="check"><input type="checkbox" id="missionPushBox"' + (missionPush(s) ? ' checked' : '') + '> <span><b>Mission pushes.</b> Tell players when the game finds their daily mission, a weekly bonus roll or a lifeline back. Only players with notifications on get them.</span></label>' : '') + '</section>';
     T.alerts += '<section class="hsec"><h3>Notifications on this device</h3><div id="pushBox" class="push-box" data-kind="host"><p>Checking this device.</p></div></section>';
 
     var html = '<div class="htabs" role="tablist">' + HOST_TABS.map(function (t) {
@@ -3133,6 +3134,10 @@
   }
   // One switch per device. Hosts hear about sign-ins and runs to approve; players (hosts too,
   // if they play) get the evening reminder when a roll or map is still waiting.
+  // AccSaber games push players when the game finds their daily mission (host switch, on unless turned off).
+  function missionPush(s) { return !!s && E.isAcc(s) && s.settings.missionPush !== false; }
+  // Something for a player to turn notifications on for: roll reminders or mission pushes.
+  function pushOffer(s) { return E.remindHour(s) != null || missionPush(s); }
   function hourLabel(h) { h = Number(h); return ((h % 12) || 12) + ' ' + (h < 12 ? 'AM' : 'PM'); }
   function fillPush() {
     var boxes = document.querySelectorAll('.push-box'); if (!boxes.length) return;
@@ -3141,20 +3146,26 @@
     if (!pushSupported()) { set(function (k) { return k === 'host' ? '<p>This browser can\'t do push notifications. Chrome on Android or on your PC can.</p>' : ''; }); return; }
     if (!store.vapidKey) { set(function (k) { return k === 'host' ? '<p>Notifications are not set up on the server yet. Add the two VAPID keys to the Worker.</p>' : ''; }); return; }
     if (Notification.permission === 'denied') { set('<p class="why">Notifications are blocked for this site. Allow them in the browser\'s site settings.</p>'); return; }
-    var at = reminderLabel() || hourLabel(19);
+    var at = reminderLabel(), gs = st(), mp = missionPush(gs), word = mp ? 'Notifications' : 'Roll reminders';
+    var pTxt = function (on) {
+      var nudge = at ? (mp ? 'at ' : 'a nudge at ') + esc(at) + ' if your roll' + (E.isAcc(gs) ? '' : ' or map') + ' is still waiting' : '';
+      if (mp) return on ? 'On. You\'ll hear when your daily mission unlocks your roll, when you save a weekly bonus roll or get a lifeline back' + (at ? ', and ' + nudge : '') + '.'
+        : 'Find out when the game sees your daily mission' + (at ? ', and get a nudge at ' + esc(at) + ' if your roll is still waiting' : ', a weekly bonus roll or a lifeline back') + '.';
+      return (on ? 'On. You\'ll get ' : 'Get ') + nudge + '.';
+    };
     currentSub().then(function (sub) {
       var on = sub && Notification.permission === 'granted';
       if (on) refreshZone(sub);
-      var rb = $('remBtn'); if (rb) { rb.classList.toggle('on', !!on); rb.title = on ? 'Roll reminders are on' : 'Roll reminders'; }
+      var rb = $('remBtn'); if (rb) { rb.classList.toggle('on', !!on); rb.title = word + (on ? ' are on' : ''); }
       set(function (k) {
         if (k === 'host') return on
           ? '<p class="push-on">On for this device. You\'ll get a notification when someone signs up, is waiting to get in or asks you to approve a run. It covers every clan you host.</p><div class="row"><button type="button" class="btn small" data-push="test">Send a test</button><button type="button" class="btn small ghost" data-push="off">Turn off</button></div>'
           : '<p>Get a notification on this device when someone signs up, is waiting to get in or asks you to approve a run, even with the game closed.</p><div class="row"><button type="button" class="btn small" data-push="on">Turn on notifications</button></div>';
         var bell = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a6 6 0 0 0-6 6v3.4L4.3 15a1 1 0 0 0 .9 1.5h13.6a1 1 0 0 0 .9-1.5L18 11.9V8.5a6 6 0 0 0-6-6Z"/><path d="M9.5 18.5a2.5 2.5 0 0 0 5 0"/></svg>';
         return '<div class="rem' + (on ? ' on' : '') + '"><span class="rem-bell">' + bell + '</span>' +
-          '<span class="rem-txt"><b>Roll reminders</b><span>' + (on ? 'On. You\'ll get a nudge at ' + esc(at) + ' if your roll or map is still waiting.' : 'Get a nudge at ' + esc(at) + ' if your roll or map is still waiting.') + '</span>' +
+          '<span class="rem-txt"><b>' + word + '</b><span>' + (pushOffer(gs) ? pTxt(on) : 'The host has turned off reminders for this game.') + '</span>' +
           (on ? '<button type="button" class="rem-test" data-push="test">Send a test</button>' : '') + '</span>' +
-          '<button type="button" class="rem-switch" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="Roll reminders" data-push="' + (on ? 'off' : 'on') + '"><i></i></button></div>';
+          '<button type="button" class="rem-switch" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + word + '" data-push="' + (on ? 'off' : 'on') + '"><i></i></button></div>';
       });
     });
   }
@@ -3442,6 +3453,7 @@
       if (t.name === 'acmode') {
         if (!confirm(t.value === 'open' ? 'Let anyone who signs in with Discord play?' : 'Go back to invite-only? Only people you let in can play.')) { renderHost(); return; }
         store.act('accessMode', { mode: t.value }).then(function () { track('host-access-' + t.value); toast(t.value === 'open' ? 'Anyone who signs in can play now.' : 'Invite-only again.', 'good'); }, fail); return; }
+      if (t.id === 'missionPushBox') { var mpOn = t.checked; store.act('settings', { patch: { missionPush: mpOn } }).then(function () { track('host-mission-push-' + (mpOn ? 'on' : 'off')); toast(mpOn ? 'Mission pushes are on.' : 'Mission pushes are off.', 'good'); }, function (e) { t.checked = !mpOn; fail(e); }); return; }
       if (t.id === 'remindSel') { store.act('settings', { patch: { remindHour: t.value === '' ? null : Number(t.value) } }).then(function () { track('host-reminder-' + (t.value || 'off')); toast(t.value === '' ? 'Roll reminders are off.' : 'Roll reminders go out at ' + hourLabel(t.value) + '.', 'good'); }, fail); return; }
       if (t.id === 'themeSel') { store.act('theme', { theme: t.value }).then(function () { track('host-theme-' + t.value); renderBoard(true); }, fail); }
     });

@@ -50,6 +50,7 @@ async function setup(opts = {}) {
 }
 const U = (id) => ({ id, name: 'P' + id, isHost: false });
 const ok = (name) => console.log('ok  ' + name);
+const DAYMS = 86400e3;
 
 // Monday weekly before the start counts for week 1; signup missions don't count as day 1's
 {
@@ -717,5 +718,58 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   globalThis.fetch = was;
   assert(r.error && /BeatLeader didn't answer/.test(r.error), 'verify with BeatLeader down: ' + JSON.stringify(r.error));
   ok('BeatLeader down on Check BeatLeader says so');
+}
+// Mission pushes: a background read pushes the player's daily mission, weekly bonus and lifeline back;
+// the player's own check, a roll already taken, the read at the day's turn and the host switch skip the daily one.
+{
+  ACC = { daily: { bl1: 10, bl2: 5 }, weekly: { bl1: 3, bl2: 2 } };
+  clock = Date.UTC(2026, 11, 1, 3);
+  const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
+  await g.accRefresh({ force: true });
+  clock = Date.UTC(2026, 11, 1, 4); E.startGame(g.state, clock); g.meta.nextCutoff = E.nextCutoff(g.state.settings, clock + 1000);
+  g.meta.push = [{ uid: '1', endpoint: 'e1' }, { uid: '2', endpoint: 'e2' }];
+  const sent = []; g.pushTo = async (subs, msg) => { sent.push({ to: subs.map((x) => x.uid).join(), ...msg }); return { sent: subs.length, failed: 0 }; };
+  const t = g.state.title;
+  clock += 3600e3; ACC.daily.bl1 = 11; await g.accRefresh({ force: true });
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['1', 'Daily mission found in ' + t, 'Your roll is unlocked. Roll your d4.']], 'background daily push: ' + JSON.stringify(sent));
+  sent.length = 0; clock += 3600e3; ACC.daily.bl2 = 6; g.accAt = 0;
+  const r = await g.act(U('2'), 'verify', {});
+  assert(r.result.acc.daily && !sent.length, 'own check finds it with no push: ' + JSON.stringify(sent));
+  clock += 3600e3; ACC.weekly.bl1 = 4; await g.accRefresh({ force: true });
+  assert(sent.length === 1 && sent[0].to === '1' && sent[0].title === 'Weekly bonus roll saved in ' + t, 'weekly push: ' + JSON.stringify(sent));
+  // a lifeline roll first, then both dailies: no daily push (already rolled), one lifeline-back push
+  sent.length = 0; clock += 3600e3;
+  const p2 = g.state.players.d2; p2.acc.base = p2.acc.cur;   // pretend d2's earlier daily was yesterday's
+  E.roll(g.state, 'd2', { lifeline: true, forced: 1 });
+  ACC.daily.bl2 += 2; await g.accRefresh({ force: true });
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['2', 'Lifeline back in ' + t, 'You finished both dailies today. You have 3 of 3 lifelines.']], 'lifeline push only: ' + JSON.stringify(sent));
+  // the read at the day's turn: no daily push for the day that's over
+  sent.length = 0; clock = g.meta.nextCutoff; ACC.daily.bl1 += 1;
+  await g.catchUp(clock);
+  assert(g.state.day === 2 && !sent.length, 'no daily push at the turn: ' + JSON.stringify(sent));
+  // out of outside requests: queued, then sent by the next run
+  clock += 3600e3; ACC.daily.bl2 += 1; g.budget = 2; await g.accRefresh({ force: true });
+  assert(!sent.length && g.meta.accPushQ && g.meta.accPushQ.length === 1, 'queued when out of requests');
+  g.budget = null; await g.accPushFlush();
+  assert(sent.length === 1 && sent[0].to === '2' && !g.meta.accPushQ, 'queued push sent later: ' + JSON.stringify(sent));
+  // host switch off
+  sent.length = 0; await g.act({ id: 'h', name: 'H', isHost: true }, 'settings', { patch: { missionPush: false } });
+  clock += DAYMS; await g.catchUp(clock); ACC.daily.bl1 += 1; clock += 3600e3; await g.accRefresh({ force: true });
+  assert(g.state.settings.missionPush === false && !sent.length, 'host switch off: ' + JSON.stringify(sent));
+  ok('mission pushes: daily, weekly, lifeline back, skips, queue and host switch');
+}
+// The "Notifications are on" push says what this game will send
+{
+  const g = mk(); await new Promise((r) => setTimeout(r, 20));
+  clock = Date.UTC(2026, 11, 2, 12);
+  g.state = E.createGame({ board: C.boardFor(), cards: C.cardsFor('snowy'), themeId: 'snowy', settings: { accsaber: true, timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 } });
+  g.meta = { access: { mode: 'open', allowed: [], pending: [] }, nextCutoff: E.nextCutoff(g.state.settings, clock) };
+  const sub = { tz: 'America/New_York' };
+  assert.strictEqual(g.pushTestBody(U('1'), sub), 'This device will tell you when your daily mission unlocks your roll, and nudge you at 7 PM if your roll is still waiting.');
+  g.state.settings.remindHour = null;
+  assert.strictEqual(g.pushTestBody(U('1'), sub), 'This device will tell you when your daily mission unlocks your roll.');
+  g.state.settings.missionPush = false; g.state.settings.remindHour = 19;
+  assert.strictEqual(g.pushTestBody(U('1'), sub), 'This device will remind you at 7 PM when your roll or daily mission is waiting.');
+  ok('notifications-on push text follows the host switches');
 }
 console.log('worker timing tests passed');
