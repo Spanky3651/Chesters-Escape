@@ -449,10 +449,11 @@ body[data-theme="thanksgiving"] .route-card.risk b { color: #ff9a6a; }
 .feed li { display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
 .feed li:last-child { border-bottom: 0; }
 .feed .ic { font-size: 17px; line-height: 1.3; text-align: center; }
-/* Thread icons: line icons tinted by how the moment went, same stroke as the Refresh button */
+/* Thread icons: duotone line icons tinted by how the moment went (same stroke as the Refresh button, soft fill inside each shape) */
 .feed .fi { display: inline-grid; place-items: center; width: 26px; height: 22px; vertical-align: top; }
-.feed .fi svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.feed .fi .pip { fill: currentColor; stroke: none; }
+.feed .fi svg { width: 22px; height: 22px; fill: currentColor; fill-opacity: .22; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.feed .fi .nf { fill: none; }
+.feed .fi .pip { fill: currentColor; fill-opacity: 1; stroke: none; }
 .feed .fi-good { color: var(--good); }
 .feed .fi-bad { color: var(--bad); }
 .feed .fi-gold { color: var(--gold); }
