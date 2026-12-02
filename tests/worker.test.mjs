@@ -517,6 +517,14 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   ok('only the host can read the sign-in log');
 }
 {
+  // Switcher colors: a #rrggbb color from wrangler.toml reaches the page with the clan list, anything else is dropped
+  const w = await world({ CLANS: { genx: { name: 'GenX', order: 1, guild: 'g-genx', game: 'main', color: '#f2a33a' }, beaters: { name: 'Beaters', order: 2, guild: 'g-beat', game: 'beaters', color: 'red' } } });
+  const tok = (await (await W.fetch(new Request('https://api.test/dev/login?id=7&clans=genx,beaters'), w.env)).json()).token;
+  const cfg = await (await W.fetch(new Request('https://api.test/api/config?clan=genx', { headers: { authorization: 'Bearer ' + tok } }), w.env)).json();
+  assert.deepStrictEqual(cfg.clans.map((c) => [c.id, c.color]), [['genx', '#f2a33a'], ['beaters', '']]);
+  ok('switcher colors: a #rrggbb color reaches the page, anything else is dropped');
+}
+{
   // /api/seen over HTTP: signed in only, the page's origin allowed, kept per clan game
   const w = await world();
   const tok = (await (await W.fetch(new Request('https://api.test/dev/login?id=7&clans=genx'), w.env)).json()).token;

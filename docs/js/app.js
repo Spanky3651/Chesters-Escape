@@ -267,18 +267,23 @@
   }
   function swLayer(c, x, y) {
     var el = document.createElement('div'), col = swColor(c);
-    el.className = 'sw-fx'; el.setAttribute('aria-hidden', 'true'); el.style.setProperty('--sw', col);
-    el.innerHTML = '<div class="sw-disc"></div><div class="sw-mid">' + clanIcon(c, 'clan-big') + '<span class="sw-nm">' + esc(c.name) + '</span>' +
+    el.className = 'sw-fx'; el.style.setProperty('--sw', col);
+    el.innerHTML = '<span class="sr" role="status">Switching to ' + esc(c.name) + '</span><div class="sw-disc" aria-hidden="true"></div><div class="sw-mid" aria-hidden="true">' + clanIcon(c, 'clan-big') + '<span class="sw-nm">' + esc(c.name) + '</span>' +
       '<span class="sw-sub">Loading the board</span><span class="sw-ld"><i></i></span></div>';
-    swPlace(el.firstChild, x, y, col);
+    swPlace(el.querySelector('.sw-disc'), x, y, col);
     document.body.appendChild(el);
     return el;
   }
-  // The middle of the icon on the button that started the switch (the switcher, or a game card on the picker).
+  // Where an icon sits on screen, or null when it isn't showing (no switcher, or scrolled out of view).
+  function swSeen(ic) {
+    var r = ic && ic.getBoundingClientRect(), v = swSize();
+    return r && r.width && r.bottom > 0 && r.right > 0 && r.top < v.h && r.left < v.w ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  }
+  // The middle of the icon on the button that started the switch (the switcher, or a game card on the picker);
+  // the middle of the screen when it's out of view (S pressed with the page scrolled down).
   function swFrom(el) {
-    var ic = el && (el.querySelector('.clan-ic:not([hidden]), .clan-big:not([hidden])') || el), r = ic && ic.getBoundingClientRect();
-    if (r && r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    var v = swSize(); return { x: v.w / 2, y: v.h / 2 };
+    var v = swSize();
+    return swSeen(el && (el.querySelector('.clan-ic:not([hidden]), .clan-big:not([hidden])') || el)) || { x: v.w / 2, y: v.h / 2 };
   }
   function switchGame(c, from) {
     if (!c || switching) return;
@@ -297,16 +302,18 @@
     try { c = JSON.parse(sessionStorage.getItem(SW_KEY) || 'null'); sessionStorage.removeItem(SW_KEY); } catch (e) {}
     if (!c || !c.name || !(Date.now() - c.at < 20000) || calmMotion()) { root.classList.remove('sw-in'); return; }
     var v = swSize(), col = swColor(c), el = swLayer(c, v.w / 2, v.h / 2), t0 = Date.now();
+    el.classList.add('hold');   // solid black behind the circle while the game loads, so a rotation or resize shows no page
     root.classList.remove('sw-in');
     (function wait() {
       if (document.body.classList.contains('booting') && Date.now() - t0 < 16000) { setTimeout(wait, 60); return; }
       setTimeout(shrink, 150);   // let the board paint first
     })();
     function shrink() {
-      var ic = document.querySelector('#clanBtn .clan-ic:not([hidden])'), r = ic && ic.getBoundingClientRect(), disc = el.querySelector('.sw-disc');
+      var ic = document.querySelector('#clanBtn .clan-ic:not([hidden])'), p = swSeen(ic), disc = el.querySelector('.sw-disc');
+      el.classList.remove('hold');
       el.querySelector('.sw-mid').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'both' });
-      if (!r || !r.width) { el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 100, fill: 'both' }).onfinish = function () { el.remove(); }; return; }
-      swPlace(disc, r.left + r.width / 2, r.top + r.height / 2, col);
+      if (!p) { el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 100, fill: 'both' }).onfinish = function () { el.remove(); }; return; }
+      swPlace(disc, p.x, p.y, col);
       disc.animate([{ transform: 'scale(1)' }, { transform: 'scale(0)' }], { duration: 500, delay: 60, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'both' }).onfinish = function () {
         el.remove(); ic.classList.add('sw-pop'); setTimeout(function () { ic.classList.remove('sw-pop'); }, 450);
       };

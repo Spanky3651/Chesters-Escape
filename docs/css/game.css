@@ -910,7 +910,8 @@ body.neutral .brand h1, body.neutral .gate-card h2 { letter-spacing: 0; }
 /* Switching games: the next game's icon fills the screen from the switcher while the page reloads, then shrinks back
    into it (switchGame in app.js). html.sw-in is set in index.html's head so the reload never flashes the old page. */
 html.sw-in::after { content: ''; position: fixed; inset: 0; z-index: 9000; background: #000; }
-.sw-fx { position: fixed; inset: 0; z-index: 9001; pointer-events: none; overflow: hidden; }
+.sw-fx { position: fixed; inset: 0; z-index: 9001; overflow: hidden; }   /* catches taps while it's up, so nothing under it gets pressed */
+.sw-fx.hold { background: #000; }
 .sw-disc { position: absolute; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--sw); will-change: transform; }
 .sw-mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 14px; color: #f1f3f8; font-family: var(--ui); text-align: center; }
 .sw-mid .clan-big { width: 96px; height: 96px; font-size: 34px; background: var(--sw); color: #fff; box-shadow: 0 0 0 4px #000, 0 0 0 6px var(--sw), 0 0 40px var(--sw); }
