@@ -1350,7 +1350,6 @@
       else { animating = false; renderAll(); toast('No new score on that map yet. BeatLeader can take a minute after you finish.', ''); }
     }).catch(function (e) { animating = false; renderAll(); if (/Link your BeatLeader/.test(e.message)) openJoin(true); else fail(e); });
   }
-  // AccSaber's own mark (its tab icon), for the Open AccSaber button.
   // Lifelines (AccSaber mode): a strip under the mission buttons with a pixel heart per lifeline and a button
   // that rolls today's d4 without a mission. keepWeekly: the player could use a saved weekly bonus roll instead.
   var HEART = ['..XX.XX..', '.XXXXXXX.', 'XXXXXXXXX', 'XXXXXXXXX', '.XXXXXXX.', '..XXXXX..', '...XXX...', '....X....'];
@@ -1418,7 +1417,8 @@
     }, 260);
     return wait(1150);
   }
-  var ACC_MARK = '<svg class="acc-mark" viewBox="0 0 16 16" aria-hidden="true"><path transform="translate(-.5 -.5)" fill="#C6613F" d="M2 1.5 14.2 6.6a.7.7 0 0 1-.06 1.32L9.2 9.4a.7.7 0 0 0-.46.46l-1.5 4.9a.7.7 0 0 1-1.32.05z"/></svg>';
+  // Open AccSaber button icon: a crosshair (accuracy) in the button's text color with a dot in the theme accent.
+  var ACC_MARK = '<svg class="acc-mark" viewBox="0 0 16 16" fill="none" stroke="var(--text)" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.2"/><circle cx="8" cy="8" r="1.6" fill="var(--accent)" stroke="none"/><path d="M8 .8v3M8 12.2v3M.8 8h3M12.2 8h3"/></svg>';
   // Coming back to the game while today's roll waits on a mission: check AccSaber quietly, and say so
   // only when the roll unlocked. At most once a minute (the server reads AccSaber every 3 minutes at most).
   var accBackAt = 0;
