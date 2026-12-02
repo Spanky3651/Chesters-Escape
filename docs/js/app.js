@@ -656,6 +656,10 @@
       else if (can.code === 'mission' || can.code === 'paused') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn" id="accCheck">' + (can.code === 'paused' ? 'Check again' : 'Check my missions') + '</button>' +
         '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' +
         (can.code === 'mission' ? lifelineHtml(s, p, false) : '');
+      // AccSaber, rolled for today: the lifelines stay in view, and Check my missions looks for a weekly bonus or a
+      // daily that gives today's lifeline back without waiting for the next 15-minute read.
+      else if (can.code === 'rolled' && E.isAcc(s)) html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn ghost" id="accCheck">Check my missions</button>' +
+        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, false, true);
       else html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><button type="button" class="btn" id="rollBtn" disabled>Roll the d4</button>';
       html += '</div></div>';
     } else {
@@ -1424,6 +1428,7 @@
   }
   // Lifelines (AccSaber mode): a strip under the mission buttons with a pixel heart per lifeline and a button
   // that rolls today's d4 without a mission. keepWeekly: the player could use a saved weekly bonus roll instead.
+  // view: already rolled today, so just the hearts (and how to earn one back at zero), no button.
   var HEART = ['..XX.XX..', '.XXXXXXX.', 'XXXXXXXXX', 'XXXXXXXXX', '.XXXXXXX.', '..XXXXX..', '...XXX...', '....X....'];
   function heartEdge(x, y) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function (d) { var r = HEART[y + d[1]]; return !(r && r[x + d[0]] === 'X'); }); }
   function heartColor(x, y) { return heartEdge(x, y) ? '#7a1422' : (x === 2 && y === 1) || (x === 1 && y === 2) ? '#ffd2d8' : '#e23a4e'; }
@@ -1437,12 +1442,12 @@
     });
     return '<svg viewBox="0 0 9 8" shape-rendering="crispEdges" aria-hidden="true">' + r + '</svg>';
   }
-  function lifelineHtml(s, p, keepWeekly) {
+  function lifelineHtml(s, p, keepWeekly, view) {
     var left = E.lifeLeft(p), max = E.LIFELINES, hearts = '';
     for (var i = 0; i < max; i++) hearts += '<span class="lf-h">' + lifeHeart(false) + (i < left ? '<span class="lf-full">' + lifeHeart(true) + '</span>' : '') + '</span>';
     var tip = (keepWeekly ? 'Use a lifeline for today\'s roll and keep your weekly bonus saved.' : 'Dailies too hard today? Use a lifeline to roll anyway.') + ' Finish a daily later today and you get it back. Do both dailies in one day to earn one back.';
     return '<div class="lf"><div class="lf-lbl"><b>Lifelines</b><span class="lf-hearts" role="img" aria-label="' + left + ' of ' + max + ' lifelines left">' + hearts + '</span></div>' +
-      (left ? '<button type="button" class="btn ghost small lf-btn" id="lifeBtn" title="' + esc(tip) + '">Roll with one</button>' : '<p class="lf-earn">Do both dailies in one day to earn one back.</p>') + '</div>';
+      (!left ? '<p class="lf-earn">Do both dailies in one day to earn one back.</p>' : view ? '' : '<button type="button" class="btn ghost small lf-btn" id="lifeBtn" title="' + esc(tip) + '">Roll with one</button>') + '</div>';
   }
   // Saved weekly bonus rolls (AccSaber mode): a second strip row with a pixel star per saved roll and a button
   // that spends one. Only shown before the day's daily, when the daily is the better way to roll.
@@ -1522,12 +1527,20 @@
   }
   // AccSaber mode: look for a newly finished mission (the server reads AccSaber's leaderboard).
   function doAccCheck(btn) {
+    // Already rolled today: the check can only find a weekly bonus or a lifeline back, so the toasts say that.
+    var s0 = st(), p0 = me(), rolled = !!(p0 && E.canRoll(s0, p0.id).code === 'rolled'), lives0 = p0 ? E.lifeLeft(p0) : 0;
     btn.disabled = true; btn.textContent = 'Checking AccSaber';
     track('check-accsaber');
     store.act('verify').then(function (r) {
       var a = r && r.acc;
       renderAll();
       if (a && a.paused) toast('You\'re still not in the clan on AccSaber. AccSaber can take up to 10 minutes to update.', '');
+      else if (a && rolled) {
+        var back = a.lifelines > lives0 ? 'Lifeline back: you have ' + a.lifelines + ' of ' + E.LIFELINES + '.' : '';
+        if (a.canRoll && a.bonus) { sfx.good(); toast('Weekly mission found. Your bonus roll is saved: roll it now or keep it for another day.' + (back ? ' ' + back : ''), 'good'); }
+        else if (back) { sfx.good(); toast('Daily mission found. ' + back, 'good'); }
+        else toast('Nothing new yet. A finished mission can take up to 10 minutes to show on AccSaber.', '');
+      }
       else if (a && a.daily) { sfx.good(); toast('Daily mission found. Roll the d4!', 'good'); }
       else if (a && a.canRoll && !a.bonus) { sfx.good(); toast('You can roll. Roll the d4!', 'good'); }
       else toast('No finished daily mission yet. Finish one on AccSaber, then check again. It can take up to 10 minutes to show.' + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), '');
@@ -2285,7 +2298,7 @@
     });
     var tip = function (icon, html) { return '<li><span class="hw-ti" aria-hidden="true">' + icon + '</span><span>' + html + '</span></li>'; };
     var tips = '<ul class="hw-tips">' +
-      (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. The first weekly mission each week adds one bonus roll, saved until you use it.') +
+      (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. The first weekly mission each week adds one bonus roll, saved until you use it. The game checks AccSaber for you every 15 minutes, or press Check my missions any time. AccSaber can take up to 10 minutes to show a finished mission.') +
         tip('🛟', 'Dailies too hard today? Everyone starts with ' + E.LIFELINES + ' lifelines. Use one to take that day\'s roll without a mission. Finish a daily later that day and you get it back. Finish both dailies in one day to earn one back, up to ' + E.LIFELINES + '. Still one roll a day: a lifeline never adds an extra roll.') :
       tip('🎵', 'Every roll ends with a map. Stop on a space without one and you get a bonus map, unless a card took away turns: losing them is the setback.' + (breaks.length ? ' ' + breaks.join(' and ') + (breaks.length > 1 ? ' spaces are the only breaks.' : ' is the only break.') : ''))) +
       tip('🔗', acc ? 'Moved by a card or event? Whatever you land on that way (back to start, lose a turn, move spaces, cards) is skipped.' : 'Moved by a card or event? Play the space if it\'s a map. Anything else you land on that way (back to start, lose a turn, move spaces, cards) is skipped.') +

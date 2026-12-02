@@ -158,6 +158,15 @@ for (const id of chesterThemes) {
   need(!bad.length, 'AccSaber ' + id, 'a reminder or roll message mentions maps: ' + bad[0]);
 }
 
+// After the day's roll an AccSaber player still sees their lifelines and can look for a weekly bonus or a lifeline
+// back (Taoh Rihze, Dec 2 2026: both vanished once he rolled). The Rolled for today branch keeps the view-only
+// strip and Check my missions; the view-only strip never offers Roll with one.
+{
+  const app = read('docs/js/app.js');
+  need(/can\.code === 'rolled' && E\.isAcc\(s\)\)[^\n]*id="accCheck"[\s\S]{0,300}?lifelineHtml\(s, p, false, true\)/.test(app), 'app.js renderTurn', 'the AccSaber Rolled for today panel lost its lifelines or Check my missions');
+  need(/view \? '' : '<button[^\n]*id="lifeBtn"/.test(app), 'app.js lifelineHtml', 'the view-only lifeline strip can offer Roll with one');
+}
+
 // ---- Exact roll: only the exact roll gets you out, in every theme's deck ------------------------------------
 for (const id of Object.keys(C.themes)) {
   const wrong = [];
