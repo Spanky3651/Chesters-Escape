@@ -1250,7 +1250,7 @@ export class Game extends DurableObject {
         }
         case 'verify':
           this.mine(s, pid);
-          if (E.isAcc(s)) { await this.accRefresh({ by: pid }); const p = s.players[pid]; result = { acc: { daily: E.accDaily(s, p), bonus: p.accBonus || 0, lifelines: E.lifeLeft(p), canRoll: E.canRoll(s, pid).ok, paused: !!p.paused } }; break; }
+          if (E.isAcc(s)) { await this.accRefresh({ by: pid, told: true }); const p = s.players[pid]; result = { acc: { daily: E.accDaily(s, p), bonus: p.accBonus || 0, lifelines: E.lifeLeft(p), canRoll: E.canRoll(s, pid).ok, paused: !!p.paused } }; break; }
           if (s.players[pid] && s.players[pid].paused === 'bl') await this.blClanCheck([pid]);
           result = { cleared: await this.check(pid), paused: !!(s.players[pid] && s.players[pid].paused) }; break;
         case 'claim': {
@@ -1853,8 +1853,10 @@ export class Game extends DurableObject {
   // AccSaber mode: a push to each player when a read finds their daily mission, a weekly bonus roll or a
   // lifeline back (host switch: settings.missionPush, on unless set to false). Skipped: the daily push from
   // the read at the day's turn (that day is over) or from the player's own check (the page already said so),
-  // and for a player who already rolled today or can't roll. Queued so a run that is out of outside
-  // requests sends the rest on the next one; anything older than two hours is dropped.
+  // and for a player who already rolled today or can't roll. The player's own Check my missions (opts.told)
+  // pushes nothing at all: the page's toast already says what it found (a weekly bonus, a lifeline back).
+  // Queued so a run that is out of outside requests sends the rest on the next one; anything older than
+  // two hours is dropped.
   accPushQueue(evs, opts = {}) {
     const s = this.state;
     if (!E.isAcc(s) || s.status !== 'running' || s.settings.missionPush === false || !evs.length) return;
@@ -1862,6 +1864,7 @@ export class Game extends DurableObject {
     for (const e of evs) {
       const p = e.pid && s.players[e.pid];
       if (!p || p.finished || !/^d\d+$/.test(e.pid)) continue;
+      if (opts.told && e.pid === opts.by) continue;
       let msg = null;
       if (e.t === 'mission') {
         if (opts.cutoff || e.pid === opts.by || p.rolledDay === s.day || !E.canRoll(s, e.pid).ok) continue;

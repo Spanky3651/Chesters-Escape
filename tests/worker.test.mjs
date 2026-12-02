@@ -801,6 +801,29 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert(g.state.settings.missionPush === false && !sent.length, 'host switch off: ' + JSON.stringify(sent));
   ok('mission pushes: daily, weekly, lifeline back, skips, queue and host switch');
 }
+// The player's own Check my missions pushes nothing: the page's toast says what it found. A weekly bonus or a
+// lifeline back found that way stays silent, while the same finds from a background read still push (above).
+{
+  ACC = { daily: { bl1: 10, bl2: 5 }, weekly: { bl1: 3, bl2: 2 } };
+  clock = Date.UTC(2026, 11, 1, 3);
+  const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
+  await g.accRefresh({ force: true });
+  clock = Date.UTC(2026, 11, 1, 4); E.startGame(g.state, clock); g.meta.nextCutoff = E.nextCutoff(g.state.settings, clock + 1000);
+  g.meta.push = [{ uid: '1', endpoint: 'e1' }, { uid: '2', endpoint: 'e2' }];
+  const sent = []; g.pushTo = async (subs, msg) => { sent.push({ to: subs.map((x) => x.uid).join(), ...msg }); return { sent: subs.length, failed: 0 }; };
+  clock += 3600e3; ACC.weekly.bl1 = 4; g.accAt = 0;
+  let r = await g.act(U('1'), 'verify', {});
+  assert(r.result.acc.bonus === 1 && !sent.length && !(g.meta.accPushQ || []).length, 'own check finds the weekly with no push: ' + JSON.stringify(sent));
+  clock += 3600e3; E.roll(g.state, 'd2', { lifeline: true, forced: 1 });
+  ACC.daily.bl2 += 1; g.accAt = 0;
+  r = await g.act(U('2'), 'verify', {});
+  assert(r.result.acc.lifelines === 3 && !sent.length && !(g.meta.accPushQ || []).length, 'own check gives the lifeline back with no push: ' + JSON.stringify(sent));
+  // someone else's find in the same read still pushes to them
+  clock += 3600e3; ACC.weekly.bl2 = 3; ACC.daily.bl1 += 1; g.accAt = 0;
+  r = await g.act(U('1'), 'verify', {});
+  assert(sent.length === 1 && sent[0].to === '2' && /^Weekly bonus roll saved/.test(sent[0].title), 'other player still pushed: ' + JSON.stringify(sent));
+  ok('own check pushes nothing to the player who checked');
+}
 // Lifeline refund pushes: one read with both dailies after a lifeline roll sends one push (the both-dailies
 // one), and a daily caught by the read at the day's turn still gives the lifeline back for the day that ended.
 {

@@ -1503,14 +1503,21 @@
     if (typeof store === 'undefined' || !store) return;
     var s = st(), p = me();
     if (store.mode !== 'live' || !s || !p || !(E.isAcc(s) || p.paused === 'bl') || animating || Date.now() - accBackAt < 60000) return;
-    var cr = E.canRoll(s, p.id), code = cr.bonus && p.rolledDay !== s.day ? 'mission' : cr.code;
+    var cr = E.canRoll(s, p.id), code = cr.bonus && p.rolledDay !== s.day ? 'mission' : cr.code, bonus0 = p.accBonus || 0, lives0 = E.lifeLeft(p);
     if (code !== 'mission' && code !== 'paused') return;
     accBackAt = Date.now();
+    // Like Check my missions, this counts as the player's own check, so the server sends no push for it:
+    // a weekly bonus or a lifeline back found here is told in the toast.
     store.act('verify').then(function (r) {
       var a = r && r.acc; renderAll();
       if (r && !a && code === 'paused' && !r.paused) { sfx.good(); toast('You\'re back in the clan. Roll the d4!', 'good'); return; }
-      if (a && a.daily && p.rolledDay !== s.day) { sfx.good(); toast('Daily mission found. Roll the d4!', 'good'); }
+      var wk = !!(a && a.bonus > bonus0), back = a && a.lifelines > lives0 ? ' Lifeline back: you have ' + a.lifelines + ' of ' + E.LIFELINES + '.' : '';
+      // Still out of the clan: no "roll" toast, but a weekly bonus or a lifeline back still gets told.
+      if (a && a.paused) { if (wk || back) { sfx.good(); toast(((wk ? 'Weekly mission found: bonus roll saved for when you\'re back in the clan.' : '') + back).trim(), 'good'); } return; }
+      if (a && a.daily && p.rolledDay !== s.day) { sfx.good(); toast('Daily mission found. Roll the d4!' + (wk ? ' Weekly mission found too: bonus roll saved.' : '') + back, 'good'); }
       else if (a && a.canRoll && code === 'paused') { sfx.good(); toast('You\'re back in the clan. Roll the d4!', 'good'); }
+      else if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved.' + back, 'good'); }
+      else if (back) { sfx.good(); toast(back.trim(), 'good'); }
     }).catch(function () {});
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') accOnReturn(); });
@@ -1527,22 +1534,25 @@
   }
   // AccSaber mode: look for a newly finished mission (the server reads AccSaber's leaderboard).
   function doAccCheck(btn) {
-    // Already rolled today: the check can only find a weekly bonus or a lifeline back, so the toasts say that.
-    var s0 = st(), p0 = me(), rolled = !!(p0 && E.canRoll(s0, p0.id).code === 'rolled'), lives0 = p0 ? E.lifeLeft(p0) : 0;
+    // The toast is the only word of what the check found: the server skips the push for the player's own check.
+    // Already rolled today, it can only find a weekly bonus or a lifeline back, so the toasts say that.
+    var s0 = st(), p0 = me(), rolled = !!(p0 && E.canRoll(s0, p0.id).code === 'rolled'), lives0 = p0 ? E.lifeLeft(p0) : 0, bonus0 = p0 ? p0.accBonus || 0 : 0;
     btn.disabled = true; btn.textContent = 'Checking AccSaber';
     track('check-accsaber');
     store.act('verify').then(function (r) {
       var a = r && r.acc;
       renderAll();
-      if (a && a.paused) toast('You\'re still not in the clan on AccSaber. AccSaber can take up to 10 minutes to update.', '');
+      var wk = !!(a && a.bonus > bonus0), back = a && a.lifelines > lives0 ? ' Lifeline back: you have ' + a.lifelines + ' of ' + E.LIFELINES + '.' : '';
+      var wkLine = wk ? ' Weekly mission found too: bonus roll saved.' : '';
+      if (a && a.paused) toast('You\'re still not in the clan on AccSaber. AccSaber can take up to 10 minutes to update.' + (wk ? ' Weekly mission found: bonus roll saved for when you\'re back.' : '') + back, '');
       else if (a && rolled) {
-        var back = a.lifelines > lives0 ? 'Lifeline back: you have ' + a.lifelines + ' of ' + E.LIFELINES + '.' : '';
-        if (a.canRoll && a.bonus) { sfx.good(); toast('Weekly mission found. Your bonus roll is saved: roll it now or keep it for another day.' + (back ? ' ' + back : ''), 'good'); }
-        else if (back) { sfx.good(); toast('Daily mission found. ' + back, 'good'); }
+        if (wk) { sfx.good(); toast('Weekly mission found. Your bonus roll is saved: roll it now or keep it for another day.' + back, 'good'); }
+        else if (back) { sfx.good(); toast('Daily mission found.' + back, 'good'); }
         else toast('Nothing new yet. A finished mission can take up to 10 minutes to show on AccSaber.', '');
       }
-      else if (a && a.daily) { sfx.good(); toast('Daily mission found. Roll the d4!', 'good'); }
-      else if (a && a.canRoll && !a.bonus) { sfx.good(); toast('You can roll. Roll the d4!', 'good'); }
+      else if (a && a.daily) { sfx.good(); toast('Daily mission found. Roll the d4!' + wkLine + back, 'good'); }
+      else if (a && a.canRoll && !a.bonus) { sfx.good(); toast('You can roll. Roll the d4!' + back, 'good'); }
+      else if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved. No finished daily mission yet, so roll the bonus now or keep it and do a daily.', 'good'); }
       else toast('No finished daily mission yet. Finish one on AccSaber, then check again. It can take up to 10 minutes to show.' + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), '');
     }).catch(function (e) { renderAll(); fail(e); });
   }
