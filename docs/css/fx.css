@@ -592,8 +592,15 @@ a.srow:hover, a.ptr:hover { background: var(--raise); }
 .ech { display: inline-flex; align-items: center; gap: 6px; background: var(--raise); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 8px; }
 .ech .rx-ico, .ech svg, .ech img { width: 22px; height: 22px; } .ech b { font-size: 15px; }
 .ptab { padding: 6px 8px; font-size: 14px; }
-.pth, .ptr { display: grid; grid-template-columns: 22px minmax(0, 1fr) 36px 52px 56px; gap: 6px; align-items: center; padding: 7px 6px; color: inherit; text-decoration: none; }
-.pth { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; border-bottom: 1px solid var(--line); }
+/* Stats, Everyone: the rows share the table's columns (subgrid), so each number column is as wide as its widest cell,
+   header included, and MISSIONS / LIFELINES / ROLLED never run into each other. The player name gives up the room.
+   Browsers without subgrid keep the fixed widths. */
+.ptab { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+.ptab > * { grid-column: 1 / -1; }
+.ptab > .btn { justify-self: start; }
+.pth, .ptr { display: grid; grid-template-columns: 22px minmax(0, 1fr) 36px 52px 56px; grid-template-columns: subgrid; gap: 6px; align-items: center; padding: 7px 6px; color: inherit; text-decoration: none; }
+.pth > span, .ptr > span:nth-child(n+3) { white-space: nowrap; }
+.pth { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .02em; font-weight: 700; border-bottom: 1px solid var(--line); }
 .ptr { border-bottom: 1px solid var(--line); }
 .ptr > span:nth-child(n+3), .pth > span:nth-child(n+3) { text-align: right; }
 .ptr .pnm { display: flex; align-items: center; gap: 8px; min-width: 0; } .ptr .pnm b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
