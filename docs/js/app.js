@@ -1731,13 +1731,13 @@
   function playerStats(s, pid) {
     var p = s.players[pid], r = E.routeOf(s, p), last = Math.max(0, r.length - 1), t = E.tallyOf(s, pid), pos = t ? t.pos : -1;
     // start from the running totals for moments already trimmed from the log
-    var o = t ? { missions: t.missions || 0, weeklies: t.weeklies || 0, rolls: t.rolls, total: t.total, clears: t.clears, accs: [], accSum: t.accSum, accN: t.accN, best: t.best, lost: t.lost, gained: t.gained, cards: t.cards, turnsLost: t.turnsLost, passed: t.passed, passedBy: t.passedBy }
-      : { missions: 0, weeklies: 0, rolls: 0, total: 0, clears: 0, accs: [], accSum: 0, accN: 0, best: null, lost: 0, gained: 0, cards: 0, turnsLost: 0, passed: 0, passedBy: 0 };
+    var o = t ? { missions: t.missions || 0, weeklies: t.weeklies || 0, lifeUsed: t.lifeUsed || 0, rolls: t.rolls, total: t.total, clears: t.clears, accs: [], accSum: t.accSum, accN: t.accN, best: t.best, lost: t.lost, gained: t.gained, cards: t.cards, turnsLost: t.turnsLost, passed: t.passed, passedBy: t.passedBy }
+      : { missions: 0, weeklies: 0, lifeUsed: 0, rolls: 0, total: 0, clears: 0, accs: [], accSum: 0, accN: 0, best: null, lost: 0, gained: 0, cards: 0, turnsLost: 0, passed: 0, passedBy: 0 };
     s.events.forEach(function (e) {
       if (e.t === 'pass' && E.passedOver(s, e).indexOf(pid) >= 0) o.passedBy++;
       if (e.pid !== pid) return;
       switch (e.t) {
-        case 'roll': o.rolls++; o.total += e.n; pos = Math.min(last, (e.from == null ? pos : e.from) + e.n); break;
+        case 'roll': o.rolls++; o.total += e.n; if (e.lifeline) o.lifeUsed++; pos = Math.min(last, (e.from == null ? pos : e.from) + e.n); break;
         case 'move': if (e.n < 0) o.lost += Math.min(-e.n, Math.max(0, (e.from == null ? pos : e.from) + 1)); else o.gained += e.n; pos = e.to; break;
         case 'warp': { var a = r.indexOf(e.space), b = r.indexOf(e.to); if (a >= 0 && b >= 0) { if (b < a) o.lost += a - b; else o.gained += b - a; pos = b; } break; }
         case 'start': o.lost += Math.max(0, pos + 1); pos = -1; break;
@@ -1765,6 +1765,9 @@
     var luck = !o.rolls ? 'No rolls yet' : o.avgRoll >= 2.8 ? 'Lucky' : o.avgRoll <= 2.2 ? 'Unlucky' : 'Right on average';
     var tile = function (v, k, sub) { return '<div class="pc-tile"><b>' + v + '</b><span>' + k + '</span>' + (sub ? '<i>' + sub + '</i>' : '') + '</div>'; };
     var song = o.best && o.best.key ? songFor(o.best.key) : null, list = X.badgesFor(s)[pid] || [];
+    // Lifelines spent for good (LIFELINES - left) is a floor for used: rolls trimmed before the tally counted them
+    // (before Dec 2 2026) are missing from lifeUsed. Back = used minus spent for good.
+    var lifeUsed = Math.max(o.lifeUsed, E.LIFELINES - E.lifeLeft(p)), lifeBack = lifeUsed - (E.LIFELINES - E.lifeLeft(p));
     var where = p.finished ? fw().Did + ' on day ' + p.finished.day : !p.route ? 'No route yet' : rank ? spacesLeft(rank.left) + ' to go' : '';
     track('player-card');
     modal(p.name,
@@ -1773,7 +1776,7 @@
       '<div class="pc-grid">' +
       (E.isAcc(s)
         ? tile(o.missions, 'Daily missions', 'finished') +
-          tile(E.lifeLeft(p) + ' of ' + E.LIFELINES, 'Lifelines left', 'a daily that day gives it back; both dailies earn one') +
+          tile(E.lifeLeft(p) + ' of ' + E.LIFELINES, 'Lifelines left', lifeUsed ? lifeUsed + ' used' + (lifeBack ? ', ' + lifeBack + ' back' : '') : 'none used yet') +
           // Used = earned minus still saved: a weekly roll is the only thing that spends one, so this holds even
           // after old moments are trimmed from the log (the tally keeps the earned count).
           tile(Math.max(0, o.weeklies - (p.accBonus || 0)) + ' / ' + o.weeklies, 'Weekly bonus rolls', 'used / earned')
@@ -2644,13 +2647,16 @@
     // The same cards at every stage, so the layout never changes; before the start they say what's coming.
     var routed = ids.filter(function (pid) { return s.players[pid].route; }).length;
     var acc = E.isAcc(s), missionToday = racing.filter(function (pid) { return E.accDaily(s, s.players[pid]); }).length;
+    // Weekly bonus rolls for the players in the game: used = earned minus still saved (only a weekly roll spends one).
+    var wkEarned = 0, wkUsed = 0;
+    if (acc) ids.forEach(function (pid) { var w = playerStats(s, pid).weeklies, q = s.players[pid]; wkEarned += w; wkUsed += Math.max(0, w - (q.accBonus || 0)); });
     var rolledToday = racing.filter(function (pid) { return s.players[pid].rolledDay === day; }).length, clearsToday = signup ? 0 : ev(s, day);
     var escaped = ids.filter(function (pid) { return s.players[pid].finished; }).length, spots = Math.max(0, 3 - escaped);
     html += sCard('Players', ids.length, signup ? routed + ' picked a route' : over ? 'Game over' : racing.length + ' still racing', 'hero') +
       (signup ? sCard('Starts', s.startsAt ? '<span data-countdown="' + s.startsAt + '">' + fmtLeft(s.startsAt - Date.now()) + '</span>' : '-', s.startsAt ? esc(startWhen(s.startsAt)) : 'No start time yet')
         : over ? sCard('Rolls', o.rolls, 'over ' + day + ' days') : sCard('Rolled today', rolledToday + '<small> / ' + racing.length + '</small>', racing.length ? Math.round(rolledToday / racing.length * 100) + '% of racers' : '')) +
       (acc ? sCard('Daily missions', o.missions, signup ? 'Counts from the first day' : over ? o.rolls + ' rolls' : clearsToday + ' today') +
-        sCard('Weekly bonus rolls', o.weeklies, signup ? 'Counts from the first day' : 'earned so far')
+        sCard('Weekly bonus rolls', signup ? o.weeklies : wkUsed + '<small> / ' + wkEarned + '</small>', signup ? 'Counts from the first day' : 'used / earned so far')
       : sCard('Maps cleared', o.clears, signup ? 'Counts from the first roll' : over ? o.rolls + ' rolls' : clearsToday + ' today') +
         sCard('Average accuracy', o.accN ? (o.accSum / o.accN * 100).toFixed(2) + '%' : '-', o.accN ? 'across ' + o.accN + ' clears' : 'No clears yet')) +
       sCard('Made it out', escaped, spots ? spots + ' podium spot' + (spots === 1 ? '' : 's') + (escaped ? ' left' : ' open') : 'Podium is full', 'gold') +

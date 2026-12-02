@@ -389,6 +389,21 @@ assert.strictEqual(cardsSeen.size, 20);
   E.accUpdate(s, { 1: { d: 11, w: 2 } }, t0 + 4 * 86400000 + 3600000, all);
   assert.strictEqual(E.lifeLeft(a), 2, 'old lifeline: no refund');
   assert(!s.events.slice(n0).some((e) => e.t === 'lifeline-back'), 'old lifeline: no lifeline-back event');
+  // lifeline rolls trimmed from the log still count on the player card (tally lifeUsed)
+  const lifeRolls = s.events.filter((e) => e.t === 'roll' && e.lifeline && e.pid === 'a');
+  assert.strictEqual(lifeRolls.length, 3, 'three lifeline rolls in this run');
+  lifeRolls.forEach((e) => E.foldEvent(s, e));
+  assert.strictEqual(E.tallyOf(s, 'a').lifeUsed, 3, 'folded lifeline rolls kept in the tally');
+  // the real trim path: a game past 800 moments folds its lifeline rolls into the tally as they leave the log
+  {
+    const s2 = E.createGame({ board: C.boardFor(), cards: C.cardsFor('snowy'), themeId: 'snowy', settings, rng: seeded(41) });
+    E.addPlayer(s2, { id: 'b', name: 'b', blId: '2' }); E.chooseRoute(s2, 'b', 'longer');
+    E.accUpdate(s2, { 2: { d: 1, w: 0 } }, t0, all, true);
+    E.roll(s2, 'b', { rng: seeded(42), lifeline: true });
+    for (let i = 0; i < 820; i++) E.advanceDay(s2);
+    assert(!s2.events.some((e) => e.t === 'roll' && e.lifeline), 'the lifeline roll left the log');
+    assert.strictEqual(E.tallyOf(s2, 'b').lifeUsed, 1, 'trimmed lifeline roll counted in the tally');
+  }
   console.log('lifeline refund ok');
 }
 // Lifelines: 3 to start, one stands in for a day's mission, both dailies in a day earn one back (max 3),
