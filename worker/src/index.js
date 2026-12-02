@@ -132,6 +132,7 @@ function clans(env) {
     theme: C.themes[x.theme] ? x.theme : (C.themes[env.THEME] ? env.THEME : 'cemetery'),
     hosts: list(x.hosts), webhook: String(x.webhook || 'DISCORD_WEBHOOK_URL'),
     announce: String(x.announce != null ? x.announce : env.ANNOUNCE_DAYS || '0'), icon: String(x.icon || ''),
+    color: /^#[0-9a-f]{6}$/i.test(String(x.color || '')) ? String(x.color) : '',   // the switcher animation's color for this server
     maps: C.mapSets[x.maps] ? String(x.maps) : '',
     accClan: String(x.accClan || ''), accClanName: String(x.accClanName || x.accClan || ''),
     blClan: String(x.blClan || ''), blClanName: String(x.blClanName || x.blClan || '')
@@ -162,7 +163,7 @@ async function userFrom(env, req, url) {
   if (!mine.length) return null;
   const want = url.searchParams.get('clan');
   const clan = mine.find((c) => c.id === want) || mine[0];
-  return { id: u.id, name: u.name, avatar: u.avatar, clan, clans: mine.map((c) => ({ id: c.id, name: c.name, icon: (u.icons && u.icons[c.id]) || c.icon })), isHost: hosts(env, clan).includes(u.id) };
+  return { id: u.id, name: u.name, avatar: u.avatar, clan, clans: mine.map((c) => ({ id: c.id, name: c.name, icon: (u.icons && u.icons[c.id]) || c.icon, color: c.color })), isHost: hosts(env, clan).includes(u.id) };
 }
 
 function gameStub(env, clan) { return env.GAME.get(env.GAME.idFromName(clan.game)); }

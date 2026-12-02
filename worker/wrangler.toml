@@ -29,6 +29,7 @@ ANNOUNCE_DAYS = "0"
 # people in both servers get a switcher. Settings per clan:
 #   name     shown on the switcher
 #   order    position on the switcher and the game picker (1 first)
+#   color    optional #rrggbb: the circle that fills the screen when someone switches to this game (default blue)
 #   guild    the Discord server ID (empty lets anyone sign in)
 #   game     the name the game is stored under. GenX keeps "main", the game that's already running.
 #   theme    theme for a brand-new game (cemetery, christmas, thanksgiving, taco-thanksgiving, taco-christmas)
@@ -42,6 +43,7 @@ ANNOUNCE_DAYS = "0"
 [vars.CLANS.genx]
 name = "GenX"
 order = 1
+color = "#00a1d8"
 guild = "933398740008587396"
 game = "main"
 theme = "cemetery"
@@ -54,6 +56,7 @@ blClanName = "GENX"
 [vars.CLANS.beaters]
 name = "Beaters"
 order = 2
+color = "#f2a33a"
 guild = "1420030867908329482"
 game = "beaters"
 theme = "taco-thanksgiving"

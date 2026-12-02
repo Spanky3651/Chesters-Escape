@@ -250,6 +250,68 @@
     }).join('');
   }
   function closeClan() { var p = $('clanPop'); if (p && !p.hidden) { p.hidden = true; $('clanBtn').setAttribute('aria-expanded', 'false'); } }
+  // ---- switching games -----------------------------------------------------------------------------
+  // The next game's icon fills the screen from the switcher while the page reloads, then shrinks back into the
+  // switcher once the new game shows. The circle takes the server's color from wrangler.toml (blue without one).
+  // Skipped when the device asks for less motion.
+  var SW_KEY = 'cg.switchFx', switching = false;
+  function calmMotion() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || !Element.prototype.animate; }
+  function swColor(c) { return /^#[0-9a-f]{6}$/i.test(String((c && c.color) || '')) ? c.color : '#2f7bff'; }
+  function swTint(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; }
+  function swSize() { return { w: document.documentElement.clientWidth || innerWidth, h: innerHeight }; }
+  // Puts the circle's center on (x, y), big enough to cover the screen from there. The tint stays centered on the screen.
+  function swPlace(disc, x, y, col) {
+    var v = swSize(), r = Math.ceil(Math.hypot(Math.max(x, v.w - x), Math.max(y, v.h - y))) + 6;
+    disc.style.left = (x - r) + 'px'; disc.style.top = (y - r) + 'px'; disc.style.width = disc.style.height = (2 * r) + 'px';
+    disc.style.background = 'radial-gradient(circle ' + Math.round(Math.max(v.w, v.h) * .7) + 'px at ' + Math.round(v.w / 2 - x + r) + 'px ' + Math.round(v.h / 2 - y + r) + 'px, ' + swTint(col, .3) + ', #000), #000';
+  }
+  function swLayer(c, x, y) {
+    var el = document.createElement('div'), col = swColor(c);
+    el.className = 'sw-fx'; el.setAttribute('aria-hidden', 'true'); el.style.setProperty('--sw', col);
+    el.innerHTML = '<div class="sw-disc"></div><div class="sw-mid">' + clanIcon(c, 'clan-big') + '<span class="sw-nm">' + esc(c.name) + '</span>' +
+      '<span class="sw-sub">Loading the board</span><span class="sw-ld"><i></i></span></div>';
+    swPlace(el.firstChild, x, y, col);
+    document.body.appendChild(el);
+    return el;
+  }
+  // The middle of the icon on the button that started the switch (the switcher, or a game card on the picker).
+  function swFrom(el) {
+    var ic = el && (el.querySelector('.clan-ic:not([hidden]), .clan-big:not([hidden])') || el), r = ic && ic.getBoundingClientRect();
+    if (r && r.width) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    var v = swSize(); return { x: v.w / 2, y: v.h / 2 };
+  }
+  function switchGame(c, from) {
+    if (!c || switching) return;
+    switching = true;
+    var go = function () { window.CGStore.switchClan(c.id); };
+    if (calmMotion()) { toast('Switching to ' + c.name + '…', ''); go(); return; }
+    try { sessionStorage.setItem(SW_KEY, JSON.stringify({ id: c.id, name: c.name, icon: c.icon || '', color: c.color || '', at: Date.now() })); } catch (e) {}
+    var o = swFrom(from), el = swLayer(c, o.x, o.y);
+    el.querySelector('.sw-disc').animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'both' });
+    el.querySelector('.sw-mid').animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.85)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], { duration: 260, delay: 240, easing: 'ease-out', fill: 'both' });
+    setTimeout(go, 520);
+  }
+  // Just switched: the icon stays over the screen until this game shows, then shrinks into the switcher.
+  (function () {
+    var c = null, root = document.documentElement;
+    try { c = JSON.parse(sessionStorage.getItem(SW_KEY) || 'null'); sessionStorage.removeItem(SW_KEY); } catch (e) {}
+    if (!c || !c.name || !(Date.now() - c.at < 20000) || calmMotion()) { root.classList.remove('sw-in'); return; }
+    var v = swSize(), col = swColor(c), el = swLayer(c, v.w / 2, v.h / 2), t0 = Date.now();
+    root.classList.remove('sw-in');
+    (function wait() {
+      if (document.body.classList.contains('booting') && Date.now() - t0 < 16000) { setTimeout(wait, 60); return; }
+      setTimeout(shrink, 150);   // let the board paint first
+    })();
+    function shrink() {
+      var ic = document.querySelector('#clanBtn .clan-ic:not([hidden])'), r = ic && ic.getBoundingClientRect(), disc = el.querySelector('.sw-disc');
+      el.querySelector('.sw-mid').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'both' });
+      if (!r || !r.width) { el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 100, fill: 'both' }).onfinish = function () { el.remove(); }; return; }
+      swPlace(disc, r.left + r.width / 2, r.top + r.height / 2, col);
+      disc.animate([{ transform: 'scale(1)' }, { transform: 'scale(0)' }], { duration: 500, delay: 60, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'both' }).onfinish = function () {
+        el.remove(); ic.classList.add('sw-pop'); setTimeout(function () { ic.classList.remove('sw-pop'); }, 450);
+      };
+    }
+  })();
   document.addEventListener('click', function (e) {
     if (e.target.closest('#clanBtn')) {
       var pop = $('clanPop'), b = $('clanBtn');
@@ -272,9 +334,8 @@
       if (gone || !clanNext || (store && store.clan === clanNext.id)) return;
       gone = swallow = true; closeClan();
       if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {}
-      toast('Switching to ' + clanNext.name + '…', '');
       track('clan-' + (how || 'hold') + '-' + clanNext.id);
-      window.CGStore.switchClan(clanNext.id);
+      switchGame(clanNext, $('clanBtn'));
     }
     var cancel = function () { clearTimeout(timer); timer = null; start = null; };
     document.addEventListener('pointerdown', function (e) {
@@ -331,7 +392,10 @@
     var cur = store && store.kind !== 'choose' && store.clan;
     if (b.dataset.clan === cur) return;
     track('clan-' + b.dataset.clan);
-    window.CGStore.switchClan(b.dataset.clan);
+    // From the switcher's menu the circle grows from the switcher; on the game picker, from the card you tapped.
+    var inMenu = b.closest('#clanPop'), c = ((store && store.clans) || []).filter(function (x) { return x.id === b.dataset.clan; })[0];
+    closeClan();
+    switchGame(c || { id: b.dataset.clan, name: b.textContent.trim() }, inMenu ? $('clanBtn') : b);
   });
 
   // Picture cards are full images: fetch them once the page settles so a drawn card shows right away.

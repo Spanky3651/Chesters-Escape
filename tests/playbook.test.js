@@ -191,6 +191,7 @@ const STORE = {
   'cg.dcOpen': 'device',         // open Discord links in the app or the browser
   'cg.token': 'device',          // sign-in
   'cg.clan': 'device',           // last clan picked on the switcher
+  'cg.switchFx': 'device',       // sessionStorage: the game just switched to, for the switch animation after the reload
   'cg.demo.v1': 'device',        // the demo game (the demo store)
   'cg.bs.': 'device',            // BeatSaver map details by key
   'cg.base': 'device',           // this game's first-visit marks, never sent to the account
