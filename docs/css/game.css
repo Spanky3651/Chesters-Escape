@@ -449,19 +449,20 @@ body[data-theme="thanksgiving"] .route-card.risk b { color: #ff9a6a; }
 /* phones: the thread is part of the page instead of a box that scrolls inside it (Show more adds older moments) */
 @media (max-width: 760px) { .feed { max-height: none; overflow: visible; } }
 .feed .feed-more { display: flex; justify-content: center; padding: 8px 0; }
-/* Scrollbars on the game thread and the standings column: a solid accent pill in a faint rounded track, no arrows
-   (option C). The track's border is the color behind it (the thread panel, or the page for standings) and the thumb's
-   border is the track color, so both read as slim pills. scrollbar-width and scrollbar-color switch Chrome's ::-webkit-scrollbar styling
+/* Scrollbars on the game thread and the standings column: a quiet blue-gray pill in a faint rounded track, no arrows,
+   that turns the theme's accent on hover. The standings list is usually only a little taller than the screen, so its
+   pill is long, and a solid accent one read as a red stripe. The track's border is the color behind it (the thread
+   panel, or the page for standings) and the thumb's border is the track color, so both read as slim pills. scrollbar-width and scrollbar-color switch Chrome's ::-webkit-scrollbar styling
    off, so they're only for browsers without it (Firefox). */
 .feed, .layout > .standings { --sb-bg: var(--raise); }
 .layout > .standings { --sb-bg: var(--bg); }
 .feed::-webkit-scrollbar, .layout > .standings::-webkit-scrollbar { width: 12px; }
 .feed::-webkit-scrollbar-track, .layout > .standings::-webkit-scrollbar-track { background: var(--raise-2); border-radius: 999px; border: 3px solid var(--sb-bg); margin: 6px 0; }
-.feed::-webkit-scrollbar-thumb, .layout > .standings::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 999px; border: 3px solid var(--raise-2); min-height: 48px; }
-.feed::-webkit-scrollbar-thumb:hover, .layout > .standings::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 80%, #fff); }
+.feed::-webkit-scrollbar-thumb, .layout > .standings::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 999px; border: 3px solid var(--raise-2); min-height: 48px; }
+.feed::-webkit-scrollbar-thumb:hover, .layout > .standings::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 .feed::-webkit-scrollbar-button, .layout > .standings::-webkit-scrollbar-button { display: none; height: 0; }
 @supports not selector(::-webkit-scrollbar) {
-  .feed, .layout > .standings { scrollbar-width: thin; scrollbar-color: var(--accent) var(--raise-2); }
+  .feed, .layout > .standings { scrollbar-width: thin; scrollbar-color: var(--line-2) var(--raise-2); }
 }
 .feed li { display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
 .feed li:last-child { border-bottom: 0; }
