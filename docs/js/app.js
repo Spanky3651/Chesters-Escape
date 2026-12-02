@@ -1774,7 +1774,9 @@
       (E.isAcc(s)
         ? tile(o.missions, 'Daily missions', 'finished') +
           tile(E.lifeLeft(p) + ' of ' + E.LIFELINES, 'Lifelines left', 'a daily that day gives it back; both dailies earn one') +
-          tile(o.weeklies, 'Weekly bonus rolls', 'earned')
+          // Used = earned minus still saved: a weekly roll is the only thing that spends one, so this holds even
+          // after old moments are trimmed from the log (the tally keeps the earned count).
+          tile(Math.max(0, o.weeklies - (p.accBonus || 0)) + ' / ' + o.weeklies, 'Weekly bonus rolls', 'used / earned')
         : tile(o.clears, 'Maps cleared') +
           tile(o.accCount ? (o.avgAcc * 100).toFixed(2) + '%' : '–', 'Average accuracy') +
           tile(o.best ? (o.best.acc * 100).toFixed(2) + '%' : '–', 'Highest accuracy', o.best ? esc((song && song.name) || ('!bsr ' + o.best.key)) + (o.best.diff ? ' · ' + esc(o.best.diff) : '') : '')) +
