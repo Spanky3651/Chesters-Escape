@@ -899,8 +899,9 @@
     var d = $('replayDock'); if (!d || d.hidden) return;
     bigReplay(false); d.hidden = true; d.innerHTML = ''; dockEv = null; renderFeed();
   }
-  // On phones the thread is part of the page (no box scrolling inside the page): it shows the newest 25 and grows with Show more.
-  var feedLimit = 25;
+  // On phones the thread is part of the page (no box scrolling inside the page): it shows the newest 8, so Standings
+  // isn't pushed far down, and grows by 25 with Show more.
+  var feedLimit = 8;
   function renderFeed() {
     var s = st(), list = $('feed'), html = '', lastDay = null, shown = 0, cap = isPhone() ? feedLimit : 120, more = false;
     var evs = s.events.slice().reverse();
