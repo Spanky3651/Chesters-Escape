@@ -119,6 +119,7 @@ function hosts(env, clan) { return [...list(env.HOSTS), ...((clan && clan.hosts)
 //   name, guild (Discord server ID, empty = anyone), game (stored game name, defaults to the id),
 //   order (position on the switcher), theme (for a brand-new game), hosts (extra host IDs), webhook (name of the secret holding the
 //   channel webhook), announce ("1" posts the start and end messages, or just "start" or "end"). The host can switch them in Host tools.
+//   chat ("off" when players can't post in the game's channel: no "brag about it" card on the page).
 // Without CLANS it falls back to one clan built from GUILD_ID, stored as the "main" game.
 function clans(env) {
   let c = env.CLANS;
@@ -135,7 +136,8 @@ function clans(env) {
     color: /^#[0-9a-f]{6}$/i.test(String(x.color || '')) ? String(x.color) : '',   // the switcher animation's color for this server
     maps: C.mapSets[x.maps] ? String(x.maps) : '',
     accClan: String(x.accClan || ''), accClanName: String(x.accClanName || x.accClan || ''),
-    blClan: String(x.blClan || ''), blClanName: String(x.blClanName || x.blClan || '')
+    blClan: String(x.blClan || ''), blClanName: String(x.blClanName || x.blClan || ''),
+    chat: String(x.chat || '') === 'off' ? 'off' : ''   // "off": players can't post in the game's channel, so no "brag about it" card
   }));
 }
 // The game page link for a clan, so notifications and Discord posts open the right game.
@@ -577,11 +579,13 @@ export class Game extends DurableObject {
   // The game's Discord channel, worked out from the webhook it posts with (Discord tells the webhook
   // owner its server and channel), so the chat button lands where the game's posts are. Cached per
   // webhook; a failed lookup tries again after an hour.
+  // A clan whose game channel players can't post in (chat = "off" in wrangler.toml) still gets the link, for the
+  // header button to read the game's posts, but marked post: false so the page drops the "brag about it" card.
   async chatLink() {
     const hook = this.webhook(), m = /\/webhooks\/(\d+)\//.exec(hook);
     if (!m) return null;
-    const c = this.meta.chat, name = this.clan().name || '';
-    if (c && c.hook === m[1] && (c.url || Date.now() - (c.at || 0) < HOUR)) return c.url ? { url: c.url, name } : null;
+    const c = this.meta.chat, name = this.clan().name || '', ro = this.clan().chat === 'off' ? { post: false } : {};
+    if (c && c.hook === m[1] && (c.url || Date.now() - (c.at || 0) < HOUR)) return c.url ? { url: c.url, name, ...ro } : null;
     if (!this.take(1)) return null;
     const r = await fetch(hook.split('?')[0], { headers: { 'user-agent': 'ChestersEscape' } }).catch(() => null);
     const j = r && r.ok ? await r.json().catch(() => ({})) : {};
@@ -589,7 +593,7 @@ export class Game extends DurableObject {
     const thread = (/[?&]thread_id=(\d+)/.exec(hook) || [])[1], ch = thread || j.channel_id || '';
     const url = /^\d+$/.test(j.guild_id || '') && /^\d+$/.test(ch) ? `https://discord.com/channels/${j.guild_id}/${ch}` : '';
     this.meta.chat = { hook: m[1], url, at: Date.now() }; this.dirty = true;
-    return url ? { url, name } : null;
+    return url ? { url, name, ...ro } : null;
   }
   discordInfo() {
     const p = this.posts(), out = { hooked: !!this.webhook() }; for (const k of POST_KINDS) out[k] = !!p[k];

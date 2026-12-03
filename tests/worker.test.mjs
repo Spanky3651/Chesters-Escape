@@ -801,6 +801,23 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert(g.state.settings.missionPush === false && !sent.length, 'host switch off: ' + JSON.stringify(sent));
   ok('mission pushes: daily, weekly, lifeline back, skips, queue and host switch');
 }
+// The chat link: a clan with chat = "off" (GenX: the game posts into a channel players can't write in) still gets
+// the channel for the header button, marked post: false so the page drops the "brag about it" card.
+{
+  const g = mk(); await new Promise((r) => setTimeout(r, 20));
+  g.chatLink = Game.prototype.chatLink; g.meta = g.meta || {};
+  g.env.DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/123/abc';
+  const was = globalThis.fetch; let asked = 0;
+  globalThis.fetch = async () => { asked++; return { ok: true, status: 200, json: async () => ({ guild_id: '111', channel_id: '222' }) }; };
+  g.clan = () => ({ id: 'genx', name: 'GenX', webhook: 'DISCORD_WEBHOOK_URL', chat: 'off' });
+  const off = await g.chatLink();
+  assert(off && off.url === 'https://discord.com/channels/111/222' && off.post === false, 'chat off: link kept, post false: ' + JSON.stringify(off));
+  g.clan = () => ({ id: 'beaters', name: 'Beaters', webhook: 'DISCORD_WEBHOOK_URL', chat: '' });
+  const c = await g.chatLink();
+  globalThis.fetch = was;
+  assert(c && c.url === 'https://discord.com/channels/111/222' && c.post === undefined && asked === 1, 'other clans: plain link, cached lookup reused: ' + JSON.stringify(c));
+  ok('chat link: marked post false for a clan with chat = "off", plain otherwise');
+}
 // The player's own Check my missions pushes nothing: the page's toast says what it found. A weekly bonus or a
 // lifeline back found that way stays silent, while the same finds from a background read still push (above).
 {

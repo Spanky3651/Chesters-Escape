@@ -439,7 +439,7 @@
     ab.title = slug ? (store.accClan || 'Clan') + ' missions on AccSaber. Your own daily mission is in AccSaber\'s top bar.' : 'Open AccSaber. Missions are in its top bar.';
     // The Discord button, when the server knows the game's channel (from its webhook).
     var chat = store.mode === 'live' && store.chat && store.chat.url, cb = $('chatBtn');
-    if (cb) { cb.hidden = !chat; if (chat) { cb.href = chat; cb.title = 'Open the ' + (store.chat.name || 'game') + ' chat in Discord'; cb.setAttribute('aria-label', cb.title); } }
+    if (cb) { cb.hidden = !chat; if (chat) { cb.href = chat; cb.title = 'Open the ' + (store.chat.name || 'game') + (store.chat.post === false ? ' game posts' : ' chat') + ' in Discord'; cb.setAttribute('aria-label', cb.title); } }
     var todo = store.isHost ? hostTodo() : { total: 0 };
     document.title = (todo.total ? '(' + todo.total + ') ' : '') + (s.title || t.title);
     var hb = $('hostBtn');
@@ -685,7 +685,8 @@
     bad: ['Rough day?', 'Tell the {c} about it in Discord']
   };
   function chatNudge(p) {
-    var chat = store.mode === 'live' && store.chat && store.chat.url, s = st(); if (!chat) return '';
+    // post: false: players can't write in the game's channel (GenX), so there's nowhere to brag.
+    var chat = store.mode === 'live' && store.chat && store.chat.url && store.chat.post !== false && store.chat.url, s = st(); if (!chat) return '';
     var ev = s.events.filter(function (e) { return e.pid === p.id && e.day === s.day && (e.t === 'escaped' || e.t === 'cleared' || e.t === 'weekly' || e.t === 'start' || e.t === 'lost-turn' || e.t === 'skip' || (e.t === 'move' && e.n < 0)); }).pop();
     if (!ev) return '';
     var line = CHAT_LINES[ev.t] || CHAT_LINES.bad, c = store.chat.name || 'game';

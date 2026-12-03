@@ -40,6 +40,8 @@ ANNOUNCE_DAYS = "0"
 #            BeatLeader; a player who leaves the clan is paused until they rejoin. accClanName is how it's shown
 #   blClan   map games only (AccSaber mode off): sign-up needs this BeatLeader clan (its number) and the player's
 #            Discord linked on BeatLeader. blClanName is its tag, as shown
+#   chat     "off" when players can't post in the channel the game posts into: the page keeps the Discord
+#            button (to read the posts) but drops the "Brag about it in the chat" card
 [vars.CLANS.genx]
 name = "GenX"
 order = 1
@@ -52,6 +54,8 @@ accClan = "genx-clan"
 accClanName = "GenX Clan"
 blClan = "85"
 blClanName = "GENX"
+# The game posts into a channel GenX players can't write in, so no "Brag about it in the chat" card
+chat = "off"
 
 [vars.CLANS.beaters]
 name = "Beaters"

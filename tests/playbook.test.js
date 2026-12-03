@@ -100,6 +100,8 @@ for (const [cid, c] of clans) {
   if (c.accClan) need(c.accClanName, where, 'accClan needs accClanName (how sign-up errors and posts name the clan)');
   if (c.blClan) { need(/^\d+$/.test(String(c.blClan)), where, 'blClan is BeatLeader\'s clan number'); need(c.blClanName, where, 'blClan needs blClanName (its tag, as shown)'); }
   for (const k of ['guild', 'hosts']) if (c[k]) need(/^[\d,\s]*$/.test(String(c[k])), where, k + ' should be Discord IDs');
+  // chat only knows "off" (players can't post in the game's channel); anything else would quietly keep the brag card.
+  if (c.chat !== undefined) need(c.chat === 'off', where, 'chat can only be "off"');
 }
 const origin = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
 const allowed = String(V.ALLOWED_ORIGINS || '').split(',').map((x) => x.trim());
