@@ -97,6 +97,26 @@ assert.strictEqual(cardsSeen.size, 20);
   const t = s2.players.y.tasks[0];
   const cleared = E.matchScores(s2, 'y', [{ hash: 'ABC', time: Math.floor(Date.now() / 1000), diff: 'Expert', acc: 0.91 }], { [t.bsr[0]]: 'abc' });
   assert.strictEqual(cleared.length, 1); assert.strictEqual(s2.players.y.tasks.length, 0);
+  // a Lawless run is labeled by its mode, and a Standard run never improves a Lawless clear
+  assert.strictEqual(E.diffLabel('ExpertPlus', 'Lawless'), 'Lawless'); assert.strictEqual(E.diffLabel('Expert', 'Lawless'), 'Lawless Expert');
+  assert.strictEqual(E.diffLabel('ExpertPlus', 'Standard'), 'Expert+'); assert.strictEqual(E.diffLabel('ExpertPlus'), 'Expert+'); assert.strictEqual(E.diffLabel('ExpertPlus', 'OneSaber'), 'Expert+'); assert.strictEqual(E.diffLabel('Hard', 'Standard'), 'Hard'); assert.strictEqual(E.diffLabel('Expert', 'Lawless'), 'Lawless Expert');
+  assert.strictEqual(s2.events.filter(e => e.t === 'cleared')[0].proof.mode, 'Standard', 'new clears keep the mode');
+  { const sl = newGame('cemetery', seeded(4)); E.addPlayer(sl, { id: 'q' }); E.chooseRoute(sl, 'q', 'longer'); E.setPosition(sl, 'q', 3);
+    E.hostCard(sl, 'q', 'c07'); const tl = sl.players.q.tasks[0], H = { [tl.bsr[0]]: 'kit' }, now0 = Math.floor(Date.now() / 1000);
+    E.matchScores(sl, 'q', [{ id: 7, hash: 'KIT', time: now0, diff: 'ExpertPlus', mode: 'Lawless', acc: 0.70 }], H);
+    const ev = sl.events.filter(e => e.t === 'cleared').pop(); assert.strictEqual(ev.proof.mode, 'Lawless');
+    E.improveClears(sl, 'q', [{ id: 8, hash: 'KIT', time: now0, diff: 'ExpertPlus', mode: 'Standard', acc: 0.99 }], H);
+    assert.strictEqual(ev.proof.acc, 0.70, 'a Standard run does not replace the Lawless one');
+    E.improveClears(sl, 'q', [{ id: 9, hash: 'KIT', time: now0, diff: 'ExpertPlus', mode: 'Lawless', acc: 0.75 }], H);
+    assert.strictEqual(ev.proof.acc, 0.75);
+    // clears logged before the mode was kept: found by score id, the rest called Standard
+    delete ev.proof.mode; ev.proof.score = 9; assert.strictEqual(E.fillModes(sl, 'q', [], H), 1);
+    assert.strictEqual(E.fillModes(sl, 'q', [{ id: 9, hash: 'KIT', diff: 'ExpertPlus', mode: 'Lawless', acc: 0.75 }], H), 0); assert.strictEqual(ev.proof.mode, 'Lawless');
+    // score beaten since: every score on that map and difficulty is Lawless, so it was Lawless; a clear of unknown mode is not improved
+    ev.proof.mode = undefined; ev.proof.score = 5; E.improveClears(sl, 'q', [{ id: 10, hash: 'KIT', diff: 'ExpertPlus', mode: 'Standard', acc: 0.99 }], H); assert.strictEqual(ev.proof.acc, 0.75, 'unknown mode waits');
+    assert.strictEqual(E.fillModes(sl, 'q', [{ id: 11, hash: 'KIT', diff: 'ExpertPlus', mode: 'Lawless', acc: 0.8 }], H), 0); assert.strictEqual(ev.proof.mode, 'Lawless');
+    ev.proof.mode = undefined; assert.strictEqual(E.fillModes(sl, 'q', [{ id: 11, hash: 'KIT', diff: 'ExpertPlus', mode: 'Lawless', acc: 0.8 }, { id: 12, hash: 'KIT', diff: 'ExpertPlus', mode: 'Standard', acc: 0.9 }], H), 1, 'mixed modes stay unknown');
+    ev.proof.mode = undefined; ev.proof.score = 99; assert.strictEqual(E.fillModes(sl, 'q', [], H), 1); E.assumeStandard(sl, 'q'); assert.strictEqual(ev.proof.mode, 'Standard'); }
   // old score does not count
   E.setPosition(s2, 'y', 1, { apply: true });
   const t2 = s2.players.y.tasks[0];

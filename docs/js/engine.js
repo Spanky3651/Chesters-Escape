@@ -704,9 +704,50 @@
         // the swap still clears it, so a score BeatLeader hadn't reported yet isn't lost.
         else if (was.indexOf(h) >= 0 && t.swappedAt && ms <= t.swappedAt + 60000) { hit = sc; t.bsr = t.was.slice(); }
       });
-      if (hit) cleared.push(completeTask(s, pid, t.id, { by: 'beatleader', score: hit.id || null, diff: hit.diff || '', acc: hit.acc || null, mods: hit.mods || '' }));
+      if (hit) cleared.push(completeTask(s, pid, t.id, { by: 'beatleader', score: hit.id || null, diff: hit.diff || '', mode: hit.mode || 'Standard', acc: hit.acc || null, mods: hit.mods || '' }));
     });
     return cleared;
+  }
+
+  // What to call a clear's difficulty. A Lawless run is also "ExpertPlus" on BeatLeader, so the mode
+  // names it instead (Lawless is much harder): "Lawless" for Expert+, "Lawless Expert" otherwise.
+  function diffLabel(diff, mode) {
+    var d = String(diff || '').replace('ExpertPlus', 'Expert+');
+    if (mode !== 'Lawless') return d;   // only Lawless is renamed; every other mode keeps its difficulty name
+    return !d || d === 'Expert+' ? mode : mode + ' ' + d;
+  }
+
+  // Clears logged before the mode was kept have no proof.mode. Read it from the player's BeatLeader scores
+  // (same shape as matchScores: id, hash, diff, acc, mode): the event by its score id, the stored best by
+  // difficulty and accuracy. Returns how many events are still unknown.
+  function fillModes(s, pid, scores, hashesByKey) {
+    var open = 0, byId = {};
+    (scores || []).forEach(function (sc) { if (sc.id != null) byId[sc.id] = sc; });
+    s.events.forEach(function (e) {
+      var pr = e.proof;
+      if (e.t !== 'cleared' || e.pid !== pid || !pr || pr.by !== 'beatleader' || pr.mode !== undefined) return;
+      var sc = pr.score != null ? byId[pr.score] : null;
+      if (!sc) {
+        // The score was beaten since: if every score the player has on that map and difficulty is one mode, it was that mode.
+        var hs = (e.bsr || []).map(function (k) { return (hashesByKey[String(k).toLowerCase()] || '').toUpperCase(); }).filter(Boolean), modes = {}, n = 0;
+        (scores || []).forEach(function (x) { if (hs.indexOf(String(x.hash || '').toUpperCase()) >= 0 && x.diff === pr.diff) { modes[x.mode || 'Standard'] = 1; n++; } });
+        if (n && Object.keys(modes).length === 1) sc = { mode: Object.keys(modes)[0] };
+      }
+      if (sc) { pr.mode = sc.mode || 'Standard'; s.seq++; } else open++;
+    });
+    var t = tallyOf(s, pid);
+    if (t && t.best && t.best.mode === undefined) {
+      var h = String(hashesByKey[String(t.best.key || '').toLowerCase()] || '').toUpperCase(), hit = null;
+      (scores || []).forEach(function (sc) { if (!hit && h && String(sc.hash || '').toUpperCase() === h && sc.diff === t.best.diff && Math.abs(sc.acc - t.best.acc) < 1e-9) hit = sc; });
+      if (hit) { t.best.mode = hit.mode || 'Standard'; s.seq++; } else open++;
+    }
+    return open;
+  }
+  // The scores are all the player has, and some clears are still unknown: they were Standard (or the score is gone).
+  function assumeStandard(s, pid) {
+    s.events.forEach(function (e) { var pr = e.proof; if (e.t === 'cleared' && e.pid === pid && pr && pr.by === 'beatleader' && pr.mode === undefined) pr.mode = 'Standard'; });
+    var t = tallyOf(s, pid); if (t && t.best && t.best.mode === undefined) t.best.mode = 'Standard';
+    s.seq++;
   }
 
   // A player went back and beat their score on a map they already cleared: the log keeps the best
@@ -715,11 +756,11 @@
     var changed = [];
     s.events.forEach(function (e) {
       var pr = e.proof;
-      if (e.t !== 'cleared' || e.pid !== pid || !pr || pr.by !== 'beatleader' || !pr.diff) return;
+      if (e.t !== 'cleared' || e.pid !== pid || !pr || pr.by !== 'beatleader' || !pr.diff || pr.mode === undefined) return;   // mode still unknown: wait for fillModes
       var hashes = (e.bsr || []).map(function (k) { return (hashesByKey[String(k).toLowerCase()] || '').toUpperCase(); }).filter(Boolean);
       var best = null;
       (scores || []).forEach(function (sc) {
-        if (hashes.indexOf(String(sc.hash || '').toUpperCase()) < 0 || sc.diff !== pr.diff || !(sc.acc > (best ? best.acc : pr.acc || 0))) return;
+        if (hashes.indexOf(String(sc.hash || '').toUpperCase()) < 0 || sc.diff !== pr.diff || (sc.mode || 'Standard') !== (pr.mode || 'Standard') || !(sc.acc > (best ? best.acc : pr.acc || 0))) return;
         if (pr.score && sc.id === pr.score) return;
         best = sc;
       });
@@ -985,7 +1026,7 @@
         t.clears++; t.days[e.day] = 1;
         if (e.proof && e.proof.acc) {
           t.accSum += e.proof.acc; t.accN++;
-          if (!t.best || e.proof.acc > t.best.acc) t.best = { acc: e.proof.acc, key: (e.bsr || [])[0], diff: e.proof.diff || '' };
+          if (!t.best || e.proof.acc > t.best.acc) t.best = { acc: e.proof.acc, key: (e.bsr || [])[0], diff: e.proof.diff || '', mode: e.proof.mode };
           if (e.proof.acc >= 0.95) t.flags.golden = 1;
         }
         break;
@@ -1139,7 +1180,7 @@
     VERSION: VERSION, makeUpShortDay: makeUpShortDay, swapMaps: swapMaps, DEFAULTS: DEFAULTS,
     createGame: createGame, swapCards: swapCards, sameCards: sameCards, addPlayer: addPlayer, removePlayer: removePlayer, clearPlayers: clearPlayers, react: react, reactor: reactor, REACTIONS: REACTIONS, LEGACY_REACTIONS: LEGACY_REACTIONS, signupsOpen: signupsOpen, isHidden: isHidden, hide: hide, reveal: reveal, chooseRoute: chooseRoute,
     canRoll: canRoll, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate,
-    completeTask: completeTask, claimTask: claimTask, rejectClaim: rejectClaim, matchScores: matchScores, improveClears: improveClears,
+    completeTask: completeTask, claimTask: claimTask, rejectClaim: rejectClaim, matchScores: matchScores, improveClears: improveClears, diffLabel: diffLabel, fillModes: fillModes, assumeStandard: assumeStandard,
     setPosition: setPosition, hostCard: hostCard, resetPlayer: resetPlayer,
     routeOf: routeOf, spaceAt: spaceAt, progress: progress, remaining: remaining, sameTrack: sameTrack, sameTrackLeft: sameTrackLeft, passedOver: passedOver, exitIndex: exitIndex,
     cardById: cardById, publicState: publicState, allMapKeys: allMapKeys, checkBoard: checkBoard,

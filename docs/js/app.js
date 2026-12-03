@@ -914,7 +914,7 @@
       case 'warp': return { html: esc(sp && sp.kind ? t.kinds[sp.kind].title : 'Carried away!') + ' Now at ' + esc(spaceName(s.board.spaces[e.to])), cls: sp && sp.kind === 'swim' ? 'good' : 'bad' };
       case 'cleared': {
         var pr = e.proof || {}, how = pr.by === 'beatleader' ? 'on BeatLeader' : pr.by === 'host' ? 'by the host' : '';
-        var detail = pr.diff ? ' (' + esc(pr.diff.replace('ExpertPlus', 'Expert+')) + (pr.acc ? ', ' + (pr.acc * 100).toFixed(2) + '%' : '') + (pr.firstAcc != null ? ', improved' : '') + ')' : '';
+        var detail = pr.diff ? ' (' + esc(E.diffLabel(pr.diff, pr.mode)) + (pr.acc ? ', ' + (pr.acc * 100).toFixed(2) + '%' : '') + (pr.firstAcc != null ? ', improved' : '') + ')' : '';
         var rp = pr.score ? replayChip(S.replayUrl(pr.score), e.id) : '';
         var gr = X.grade(pr.acc), song = songFor((e.bsr || [])[0]);
         return { html: '<span class="score-line">' + (gr ? '<span class="grade-chip ' + gr.cls + '" title="' + gr.g + ' rank">' + gr.g + '</span>' : '') + 'Cleared <b>' + (song ? esc(song.name) : '!bsr ' + esc((e.bsr || []).join(' or '))) + '</b> ' + how + detail + rp + '</span>', cls: 'good' };
@@ -1687,7 +1687,7 @@
   function showScore(ev) {
     return new Promise(function (resolve) {
       var pr = ev.proof || {}, key = (ev.bsr || [])[0] || '', gr = X.grade(pr.acc), improved = pr.firstAcc != null && pr.improvedAt;
-      var diff = pr.diff ? pr.diff.replace('ExpertPlus', 'Expert+') : '';
+      var diff = pr.diff ? E.diffLabel(pr.diff, pr.mode) : '';
       var note = improved ? 'Up from ' + (pr.firstAcc * 100).toFixed(2) + '%' : pr.by === 'host' ? 'Approved by the host' : '';
       var ov = $('scoreOverlay'), card = $('scoreCard');
       card.innerHTML = '<div class="sc-bg"></div><div class="sc-in"><div class="sc-k">' + (improved ? 'New personal best' : 'Map cleared') + '</div>' +
@@ -1794,7 +1794,7 @@
         case 'weekly': o.weeklies++; break;
         case 'cleared':
           o.clears++;
-          if (e.proof && e.proof.acc) { o.accs.push(e.proof.acc); if (!o.best || e.proof.acc > o.best.acc) o.best = { acc: e.proof.acc, key: (e.bsr || [])[0], diff: e.proof.diff || '' }; }
+          if (e.proof && e.proof.acc) { o.accs.push(e.proof.acc); if (!o.best || e.proof.acc > o.best.acc) o.best = { acc: e.proof.acc, key: (e.bsr || [])[0], diff: e.proof.diff || '', mode: e.proof.mode }; }
           break;
       }
     });
@@ -1826,7 +1826,7 @@
           tile(Math.max(0, o.weeklies - (p.accBonus || 0)) + ' / ' + o.weeklies, 'Weekly bonus rolls', 'used / earned')
         : tile(o.clears, 'Maps cleared') +
           tile(o.accCount ? (o.avgAcc * 100).toFixed(2) + '%' : '–', 'Average accuracy') +
-          tile(o.best ? (o.best.acc * 100).toFixed(2) + '%' : '–', 'Highest accuracy', o.best ? esc((song && song.name) || ('!bsr ' + o.best.key)) + (o.best.diff ? ' · ' + esc(o.best.diff) : '') : '')) +
+          tile(o.best ? (o.best.acc * 100).toFixed(2) + '%' : '–', 'Highest accuracy', o.best ? esc((song && song.name) || ('!bsr ' + o.best.key)) + (o.best.diff ? ' · ' + esc(E.diffLabel(o.best.diff, o.best.mode)) : '') : '')) +
       tile(o.rolls ? o.avgRoll.toFixed(2) : '–', 'Average roll', esc(luck) + (o.rolls ? ' \u00b7 ' + o.rolls + ' roll' + (o.rolls === 1 ? '' : 's') + ', 2.50 is average' : '')) +
       tile(o.lost, 'Spaces lost', 'to setbacks') +
       tile(o.gained, 'Spaces gained', 'from boosts and shortcuts') +
@@ -1919,7 +1919,7 @@
     var pr = ev.proof || {};
     if (ev.t === 'cleared') {
       var gr = X.grade(pr.acc); o.kicker = pr.firstAcc != null ? 'New personal best' : 'Map cleared'; o.headline = pr.acc ? (pr.acc * 100).toFixed(2) + '%' : 'Cleared'; o.grade = gr ? gr.g : null;
-      return S.map((ev.bsr || [])[0]).then(function (m) { o.sub = m.name + (pr.diff ? ' \u00b7 ' + pr.diff.replace('ExpertPlus', 'Expert+') : ''); o.cover = m.cover; return o; }, function () { o.sub = '!bsr ' + (ev.bsr || [])[0]; return o; });
+      return S.map((ev.bsr || [])[0]).then(function (m) { o.sub = m.name + (pr.diff ? ' \u00b7 ' + E.diffLabel(pr.diff, pr.mode) : ''); o.cover = m.cover; return o; }, function () { o.sub = '!bsr ' + (ev.bsr || [])[0]; return o; });
     }
     if (ev.t === 'weekly') { o.kicker = 'AccSaber'; o.headline = 'Weekly mission done'; o.sub = 'Bonus roll earned'; return Promise.resolve(o); }
     if (ev.t === 'lifeline-back') { o.kicker = 'AccSaber'; o.headline = ev.refund ? 'Daily done' : 'Both dailies done'; o.sub = ev.refund ? 'Lifeline given back' : 'A lifeline back'; return Promise.resolve(o); }

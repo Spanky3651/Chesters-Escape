@@ -28,7 +28,12 @@ function later(r) { return r === 'nobudget' || r === 'later'; }   // a Discord p
 function md(t) { return String(t || '').replace(/([*_~`|>\\])/g, '\\$1'); }
 // The board's player colors (same list as docs/js/render.js), so a clear's card matches the player's token.
 const COLORS = ['#f2a33a', '#3fd04a', '#4cc9f0', '#f72585', '#b388ff', '#ffd166', '#ff6b6b', '#06d6a0', '#8ecae6', '#e9c46a', '#ff9f1c', '#c77dff'];
-function diffName(d) { return String(d || '').replace('ExpertPlus', 'Expert+'); }
+function diffName(d, mode) { return E.diffLabel(d, mode); }
+// One BeatLeader score row, cut down to what the game reads. A run's mode (Standard, Lawless, OneSaber) is its leaderboard's modeName.
+function blScore(x) {
+  const lb = x.leaderboard || {}, d = lb.difficulty || {};
+  return { id: x.id, hash: String((lb.song || {}).hash || '').toUpperCase(), time: parseInt(x.timeset, 10) || x.timepost || 0, diff: d.difficultyName || '', mode: d.modeName || 'Standard', acc: x.accuracy || 0, mods: x.modifiers || '' };
+}
 function sec(ms) { return Math.round(ms / 1000); }
 function plural(k, w) { return k + ' ' + w + (k === 1 ? '' : 's'); }
 function ordinal(n) { const v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
@@ -757,7 +762,7 @@ export class Game extends DurableObject {
       if (e.t === 'mission') missions++;
       if (e.t !== 'cleared') continue;
       clears++;
-      if (e.proof && e.proof.acc && (!best || e.proof.acc > best.acc)) best = { pid: e.pid, acc: e.proof.acc, key: (e.bsr || [])[0], diff: e.proof.diff || '' };
+      if (e.proof && e.proof.acc && (!best || e.proof.acc > best.acc)) best = { pid: e.pid, acc: e.proof.acc, key: (e.bsr || [])[0], diff: e.proof.diff || '', mode: e.proof.mode };
     }
     return { clears, missions, best };
   }
@@ -842,8 +847,8 @@ export class Game extends DurableObject {
       if (e && !before) {
         const key = (e.bsr || [])[0], info = key ? await this.songInfo(key) : null;
         // The best on this map and difficulty this game, counting every clear still in the log.
-        const dk = e.proof.diff || '';
-        const top = s.events.filter((x) => x.t === 'cleared' && x.proof && x.proof.acc && (x.bsr || [])[0] === key && (x.proof.diff || '') === dk).every((x) => x.proof.acc <= e.proof.acc);
+        const dk = (e.proof.diff || '') + '|' + (e.proof.mode || 'Standard');
+        const top = s.events.filter((x) => x.t === 'cleared' && x.proof && x.proof.acc && (x.bsr || [])[0] === key && ((x.proof.diff || '') + '|' + (x.proof.mode || 'Standard')) === dk).every((x) => x.proof.acc <= e.proof.acc);
         const c = this.clearCard(e, info, top);
         if (!queue('big', e.day, c.line, null, c.card)) return;
       }
@@ -927,7 +932,7 @@ export class Game extends DurableObject {
   // post already holds 10 cards.
   clearCard(e, info, top) {
     const s = this.state, p = s.players[e.pid] || {}, key = (e.bsr || [])[0] || '', url = key ? 'https://beatsaver.com/maps/' + key : '';
-    const who = md(p.name || 'Someone'), pct = (e.proof.acc * 100).toFixed(2) + '%', diff = diffName(e.proof.diff), song = info && info.n;
+    const who = md(p.name || 'Someone'), pct = (e.proof.acc * 100).toFixed(2) + '%', diff = diffName(e.proof.diff, e.proof.mode), song = info && info.n;
     const col = p.color || COLORS[Math.max(0, s.order.indexOf(e.pid)) % COLORS.length];
     const card = {
       title: song || (key ? 'Map ' + key : 'A map'), color: parseInt(String(col).replace('#', ''), 16) || 0xf2a33a,
@@ -973,7 +978,7 @@ export class Game extends DurableObject {
       const lines = [];
       for (const e of big.slice(0, 6)) {
         const key = (e.bsr || [])[0], song = key ? await this.songName(key) : '';
-        lines.push(`**${name(e.pid)}** ${song ? md(song) : '!bsr ' + key}${e.proof.diff ? ' (' + diffName(e.proof.diff) + ')' : ''} ${(e.proof.acc * 100).toFixed(2)}%`);
+        lines.push(`**${name(e.pid)}** ${song ? md(song) : '!bsr ' + key}${e.proof.diff ? ' (' + diffName(e.proof.diff, e.proof.mode) + ')' : ''} ${(e.proof.acc * 100).toFixed(2)}%`);
       }
       if (big.length > 6) lines.push(`and ${big.length - 6} more`);
       fields.push({ name: '✨ Big scores', value: clip(lines.join('\n')), inline: false });
@@ -1962,8 +1967,10 @@ export class Game extends DurableObject {
     if (!p || !p.blId) return [];
     // Open maps to clear, plus maps already cleared on BeatLeader in case they beat that score since.
     const done = s.events.filter((e) => e.t === 'cleared' && e.pid === pid && e.proof && e.proof.by === 'beatleader' && e.proof.diff);
-    if (!p.tasks.length && !done.length) return [];
-    const keys = [...new Set(p.tasks.flatMap((t) => (t.bsr || []).concat(t.was || [])).concat(done.flatMap((e) => e.bsr || [])))];
+    const tb = E.tallyOf(s, pid), tallyOpen = !!(tb && tb.best && tb.best.mode === undefined);
+    const unknown = s.events.some((e) => e.t === 'cleared' && e.pid === pid && e.proof && e.proof.by === 'beatleader' && e.proof.mode === undefined) || tallyOpen;
+    if (!p.tasks.length && !done.length && !unknown) return [];
+    const keys = [...new Set(p.tasks.flatMap((t) => (t.bsr || []).concat(t.was || [])).concat(done.flatMap((e) => e.bsr || [])).concat(tallyOpen && tb.best.key ? [tb.best.key] : []))];
     const hashes = {};
     for (const k of keys) hashes[String(k).toLowerCase()] = await this.bs(String(k).toLowerCase());
     if (Object.values(hashes).some((h) => !h) && this.budget != null && this.later) { this.cutShort = true; return []; }
@@ -1973,13 +1980,33 @@ export class Game extends DurableObject {
     if (!r || r.status === 429 || r.status >= 500) { if (this.budget == null) throw coded("BeatLeader didn't answer. Try again in a minute.", 'bl-down'); return []; }
     if (!r.ok) return [];
     const j = await r.json().catch(() => ({}));
-    const scores = (j.data || []).map((x) => {
-      const lb = x.leaderboard || {}, d = lb.difficulty || {};
-      return { id: x.id, hash: String((lb.song || {}).hash || '').toUpperCase(), time: parseInt(x.timeset, 10) || x.timepost || 0, diff: d.difficultyName || '', acc: x.accuracy || 0, mods: x.modifiers || '' };
-    });
+    const scores = (j.data || []).map(blScore);
+    // Clears from before the mode was kept (Lawless looks like Expert+) get it from BeatLeader first, so
+    // nothing below mixes a Lawless run up with a Standard one.
+    if (unknown) { this.dirty = true; if (E.fillModes(s, pid, scores, hashes)) await this.backfillModes(pid, hashes); }
     const cleared = p.tasks.length ? E.matchScores(s, pid, scores, hashes) : [];
     E.improveClears(s, pid, scores, hashes);
     return cleared;
+  }
+  // The newest 50 scores didn't cover every old clear: page back through the player's scores (100 at a time,
+  // at most 8 pages), then call whatever is still unknown Standard. Runs once per player; a page the
+  // request budget can't pay for waits for the next run.
+  async backfillModes(pid, hashes) {
+    const s = this.state, p = s.players[pid], done = (this.meta.modeFill = this.meta.modeFill || {});
+    if (!p || !p.blId) return;
+    const key = s.id + ':' + pid, st = done[key] || (done[key] = { page: 1, fails: 0 });
+    if (st.done) { E.assumeStandard(s, pid); return; }   // came back after the sweep finished (a restored backup): call them Standard
+    for (; st.page <= 8; st.page++) {
+      // keep some requests for Discord, same as the sweep between players
+      if (this.budget != null && this.budget < 6) { this.later = true; this.cutShort = true; return; }
+      if (!this.take(1)) { this.cutShort = true; return; }
+      const r = await fetch((this.env.BL_API || BL_API) + '/player/' + encodeURIComponent(p.blId) + '/scores?sortBy=date&order=desc&count=100&page=' + st.page, { headers: { 'user-agent': 'ChestersEscape' } }).catch(() => null);
+      const j = r && r.ok ? await r.json().catch(() => null) : null, rows = j && j.data;
+      if (!rows) { if (++st.fails >= 3) break; return; }   // try again next run; after 3 failed runs give up
+      if (!E.fillModes(s, pid, rows.map(blScore), hashes) || rows.length < 100) break;
+    }
+    if (E.fillModes(s, pid, [], hashes)) E.assumeStandard(s, pid);
+    st.done = 1; this.dirty = true;
   }
 
   // Day rollover at the cutoff, plus a BeatLeader sweep for everyone still on a map.
@@ -2030,7 +2057,7 @@ export class Game extends DurableObject {
     fields.push({ name: '📊 By the numbers', value: `${plural(s.final.length, 'player')} · ${done} · ${out} made it to the ${goal}`, inline: false });
     if (tot.best && s.players[tot.best.pid]) {
       const song = tot.best.key ? await this.songName(tot.best.key) : '';
-      fields.push({ name: '✨ Highest accuracy', value: `**${md(s.players[tot.best.pid].name)}**, ${song ? md(song) : 'a map'}` + (tot.best.diff ? ` (${diffName(tot.best.diff)})` : '') + ` at ${(tot.best.acc * 100).toFixed(2)}%`, inline: false });
+      fields.push({ name: '✨ Highest accuracy', value: `**${md(s.players[tot.best.pid].name)}**, ${song ? md(song) : 'a map'}` + (tot.best.diff ? ` (${diffName(tot.best.diff, tot.best.mode)})` : '') + ` at ${(tot.best.acc * 100).toFixed(2)}%`, inline: false });
     }
     await this.sendOrKeep(`🏁 **${md(s.title)} is over!** Congrats to everyone who played.`, true, this.card('Final results', { fields }), 'end');
   }
