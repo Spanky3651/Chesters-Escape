@@ -667,7 +667,7 @@
         '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, false, true);
       // AccSaber, a lost-turn day: no roll, but the saved bonus waits, missions still count and both dailies can still
       // earn a lifeline, so the hearts, the bonus and Check my missions stay (view only).
-      else if (can.code === 'skip' && E.isAcc(s)) html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + (p.accBonus ? ' Your weekly bonus roll stays saved. It can\'t be used on a lost turn.' : '') + (E.lifeLeft(p) < E.LIFELINES ? ' Both dailies today still earn a lifeline back.' : '') + '</p><div class="acc-row acc-stack"><button type="button" class="btn ghost" id="accCheck">Check my missions</button><a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, false, true) + bonusHtml(p, true);
+      else if (can.code === 'skip' && E.isAcc(s)) html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + (p.accBonus ? ' Your weekly bonus roll stays saved. It can\'t be used on a lost turn.' : '') + (E.lifeLeft(p) < E.LIFELINES && !(p.acc && p.acc.lifeDay === s.day) ? ' Both dailies today still earn a lifeline back.' : '') + '</p><div class="acc-row acc-stack"><button type="button" class="btn ghost" id="accCheck">Check my missions</button><a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, false, true) + bonusHtml(p, true);
       else html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><button type="button" class="btn" id="rollBtn" disabled>Roll the d4</button>';
       html += '</div></div>';
     } else {
@@ -709,7 +709,7 @@
     }
     if (!chat) return '<div class="turn-dc tdc-status">' + feedIcon(ev, evText(ev) || {}) + '<div><b>' + esc(head) + '</b><span>' + esc(status) + '</span></div></div>';
     var c = store.chat.name || 'game';
-    return '<a class="turn-dc" href="' + esc(chat) + '" target="_blank" rel="noopener"><i class="tdc-ic">' + DISCORD_LOGO + '</i><div><b>' + esc(line[0]) + '</b><span>' + esc(line[1].replace('{c}', c)) + '</span></div>' +
+    return '<a class="turn-dc" href="' + esc(chat) + '" target="_blank" rel="noopener"><i class="tdc-ic">' + DISCORD_LOGO + '</i><div><b>' + esc(head) + '</b><span>' + esc(line[1].replace('{c}', c)) + '</span></div>' +
       '<svg class="tdc-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>';
   }
   var DISCORD_LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.3 5.3A17 17 0 0 0 15 4l-.5 1a15 15 0 0 0-5 0L9 4a17 17 0 0 0-4.3 1.3C2 9.3 1.3 13.2 1.6 17a17 17 0 0 0 5.2 2.6l1.1-1.8-1.8-.9.4-.3a12 12 0 0 0 11 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.2-2.6c.4-4.4-.7-8.3-3.1-11.7zM8.5 14.7c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1zm7 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1z"/></svg>';
@@ -1180,7 +1180,7 @@
     } else {
       var c = E.canRoll(s, p.id);
       // Only the saved weekly bonus is left: don't make the main button spend it.
-      if (c.ok && c.bonus) html = p.rolledDay === s.day ? ava + '<span class="mb-txt"><b>Rolled for today</b><span>Weekly bonus roll saved</span></span><button type="button" class="btn small ghost" id="mGo">Details</button>'
+      if (c.ok && c.bonus) html = p.rolledDay === s.day ? ava + '<span class="mb-txt"><b>Rolled for today</b><span>' + (refundLine(s, p) ? 'Bonus saved, a daily returns your lifeline' : 'Weekly bonus roll saved') + '</span></span><button type="button" class="btn small ghost" id="mGo">Details</button>'
         : ava + '<span class="mb-txt"><b>Do a daily mission</b><span>Or use your weekly bonus</span></span><button type="button" class="btn small" id="mAcc">Check missions</button>';
       else if (c.ok) html = ava + '<span class="mb-txt"><b>Ready to roll</b><span>' + (E.isAcc(s) && !p.extraRoll && store.mode === 'live' ? 'Roll before ' + esc(cutoffLabel(s)) : spacesLeft(E.remaining(s, p)) + ' to go') + '</span></span><button type="button" class="btn small" id="mRoll">Roll the d4</button>';
       else if (c.code === 'mission') html = ava + '<span class="mb-txt"><b>Do a daily mission</b><span>Then check here</span></span><button type="button" class="btn small" id="mAcc">Check missions</button>';
@@ -1472,7 +1472,11 @@
     return '<svg viewBox="0 0 9 8" shape-rendering="crispEdges" aria-hidden="true">' + r + '</svg>';
   }
   // The view-only hearts with a small Check missions button in place of Roll with one (a saved bonus after the day's roll).
-  function lifelineCheckHtml(s, p) { return lifelineHtml(s, p, false, true).replace(/<\/div>$/, '<button type="button" class="btn ghost small lf-btn" id="accCheck">Check missions</button></div>'); }
+  function lifelineCheckHtml(s, p) {
+    var btn = '<button type="button" class="btn ghost small lf-btn" id="accCheck">Check missions</button>';
+    // No lifelines left: the strip already holds the earn-one-back line, so the button goes on a row of its own.
+    return E.lifeLeft(p) ? lifelineHtml(s, p, false, true).replace(/<\/div>$/, btn + '</div>') : lifelineHtml(s, p, false, true) + '<div class="lf-chk">' + btn + '</div>';
+  }
   function lifelineHtml(s, p, keepWeekly, view) {
     var left = E.lifeLeft(p), max = E.LIFELINES, hearts = '';
     for (var i = 0; i < max; i++) hearts += '<span class="lf-h">' + lifeHeart(false) + (i < left ? '<span class="lf-full">' + lifeHeart(true) + '</span>' : '') + '</span>';
@@ -1567,7 +1571,8 @@
   function doAccCheck(btn) {
     // The toast is the only word of what the check found: the server skips the push for the player's own check.
     // Already rolled today, it can only find a weekly bonus or a lifeline back, so the toasts say that.
-    var s0 = st(), p0 = me(), rolled = !!(p0 && E.canRoll(s0, p0.id).code === 'rolled'), lives0 = p0 ? E.lifeLeft(p0) : 0, bonus0 = p0 ? p0.accBonus || 0 : 0;
+    // Also counts as rolled: a saved weekly bonus after the day's roll. A lost turn gets its own toasts.
+    var s0 = st(), p0 = me(), c0 = p0 ? E.canRoll(s0, p0.id) : {}, skipDay = c0.code === 'skip', rolled = !!(p0 && (c0.code === 'rolled' || (c0.ok && c0.bonus && p0.rolledDay === s0.day))), lives0 = p0 ? E.lifeLeft(p0) : 0, bonus0 = p0 ? p0.accBonus || 0 : 0;
     var dailies = function () { var q = me(), a = q && q.acc, s1 = st(); return a && a.d === s1.day ? Math.max(0, (a.cur || 0) - (a.base || 0)) : 0; }, d0 = dailies();
     btn.disabled = true; btn.textContent = 'Checking AccSaber';
     track('check-accsaber');
@@ -1577,6 +1582,12 @@
       var wk = !!(a && a.bonus > bonus0), back = a && a.lifelines > lives0 ? ' Lifeline back: you have ' + a.lifelines + ' of ' + E.LIFELINES + '.' : '';
       var wkLine = wk ? ' Weekly mission found too: bonus roll saved.' : '';
       if (a && a.paused) toast('You\'re still not in the clan on AccSaber. AccSaber can take up to 10 minutes to update.' + (wk ? ' Weekly mission found: bonus roll saved for when you\'re back.' : '') + back, '');
+      else if (a && skipDay) {
+        if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved. It can\'t be used on a lost turn, so it waits for tomorrow.' + back, 'good'); }
+        else if (back) { sfx.good(); toast('Daily mission found.' + back, 'good'); }
+        else if (dailies() > d0) toast('Daily mission found. It doesn\'t unlock a roll on a lost turn.', '');
+        else toast('Nothing new yet. A finished mission can take up to 10 minutes to show on AccSaber.', '');
+      }
       else if (a && rolled) {
         if (wk) { sfx.good(); toast('Weekly mission found. Your bonus roll is saved: roll it now or keep it for another day.' + back, 'good'); }
         else if (back) { sfx.good(); toast('Daily mission found.' + back, 'good'); }
@@ -2281,8 +2292,8 @@
     if (cleared.length) mine.unshift(cleared.length === 1 ? '✅ Your map <b>!bsr ' + esc(cleared[0]) + '</b> was cleared' : '✅ ' + cleared.length + ' of your maps were cleared: <b>!bsr ' + cleared.map(esc).join(', ') + '</b>');
     // A day whose daily unlocked a roll that was never used: it expired at the reset.
     if (E.isAcc(s)) for (var dd = prev.day; dd < s.day; dd++) {
-      var mined = s.events.some(function (e) { return e.pid === store.me && e.t === 'mission' && e.day === dd && !e.paused; });
-      var rolledDd = s.events.some(function (e) { return e.pid === store.me && ((e.t === 'roll' && !e.weekly) || e.t === 'lost-turn') && e.day === dd; });
+      var mined = s.events.some(function (e) { return e.pid === store.me && e.t === 'mission' && e.day === dd && (!e.paused || s.events.some(function (u) { return u.pid === store.me && u.t === 'unpaused' && u.day === dd && u.id > e.id; })); });
+      var rolledDd = s.events.some(function (e) { return e.pid === store.me && ((e.t === 'roll' && !e.weekly && !e.bonus) || e.t === 'lost-turn') && e.day === dd; });
       if (mined && !rolledDd) mine.push('⌛ Your day ' + dd + ' roll expired unused');
     }
     if (cards) others.push('🃏 ' + cards + (cards === 1 ? ' card was' : ' cards were') + ' drawn');
@@ -2698,7 +2709,7 @@
     html += sCard('Players', ids.length, signup ? routed + ' picked a route' : over ? 'Game over' : racing.length + ' still racing', 'hero') +
       (signup ? sCard('Starts', s.startsAt ? '<span data-countdown="' + s.startsAt + '">' + fmtLeft(s.startsAt - Date.now()) + '</span>' : '-', s.startsAt ? esc(startWhen(s.startsAt)) : 'No start time yet')
         : over ? sCard('Rolls', o.rolls, 'over ' + day + ' days') : sCard('Rolled today', rolledToday + '<small> / ' + racing.length + '</small>', racing.length ? Math.round(rolledToday / racing.length * 100) + '% of racers' : '')) +
-      (acc ? sCard('Days with a daily', o.missions, signup ? 'Counts from the first day' : over ? o.rolls + ' rolls' : clearsToday + ' today') +
+      (acc ? sCard('Player-days with a daily', o.missions, signup ? 'Counts from the first day' : over ? o.rolls + ' rolls' : clearsToday + ' today') +
         sCard('Weekly bonus rolls', signup ? o.weeklies : wkUsed + '<small> / ' + wkEarned + '</small>', signup ? 'Counts from the first day' : 'used / earned so far')
       : sCard('Maps cleared', o.clears, signup ? 'Counts from the first roll' : over ? o.rolls + ' rolls' : clearsToday + ' today') +
         sCard('Average accuracy', o.accN ? (o.accSum / o.accN * 100).toFixed(2) + '%' : '-', o.accN ? 'across ' + o.accN + ' clears' : 'No clears yet')) +
