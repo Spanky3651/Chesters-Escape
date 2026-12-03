@@ -87,7 +87,8 @@
         if (a.d !== s.day || rebase) { a.base = rebase || a.cur == null ? d : a.cur; a.d = s.day; changed = true; }
         var was = a.cur > a.base;
         if (a.cur !== d) { a.cur = d; changed = true; }
-        if (!was && a.cur > a.base && s.status === 'running') emit(s, p, { t: 'mission' });
+        // paused: the clan check above already paused them, so the daily doesn't unlock a roll (the thread says so).
+        if (!was && a.cur > a.base && s.status === 'running') emit(s, p, p.paused ? { t: 'mission', paused: true } : { t: 'mission' });
         // A daily after a lifeline roll the same game day: that lifeline comes back.
         if (a.cur > a.base && a.lifeUsed === s.day && a.lifeRefund !== s.day && s.status === 'running' && lifeLeft(p) < LIFELINES) {
           a.lifeRefund = s.day; p.lifelines = lifeLeft(p) + 1; changed = true;

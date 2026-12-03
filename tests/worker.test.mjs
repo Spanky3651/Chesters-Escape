@@ -801,6 +801,36 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert(g.state.settings.missionPush === false && !sent.length, 'host switch off: ' + JSON.stringify(sent));
   ok('mission pushes: daily, weekly, lifeline back, skips, queue and host switch');
 }
+// Rolls in AccSaber games: a lifeline roll whose own check finds today's daily rolls as the daily and keeps the
+// lifeline; a roll the page meant as the day's roll (noWeekly) is refused, not paid with the saved weekly bonus,
+// once the day has turned over.
+{
+  ACC = { daily: { bl1: 10, bl2: 5 }, weekly: { bl1: 3, bl2: 2 } };
+  clock = Date.UTC(2026, 11, 1, 3);
+  const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
+  await g.accRefresh({ force: true });
+  clock = Date.UTC(2026, 11, 1, 4); E.startGame(g.state, clock); g.meta.nextCutoff = E.nextCutoff(g.state.settings, clock + 1000);
+  const p1 = g.state.players.d1, p2 = g.state.players.d2;
+  clock += 3600e3; ACC.daily.bl1 += 1; g.accAt = 0;
+  let r = await g.act(U('1'), 'roll', { lifeline: true });
+  assert(!r.error, 'lifeline roll with the daily done: ' + r.error);
+  assert.strictEqual(E.lifeLeft(p1), 3, 'the lifeline stays');
+  assert(g.state.events.some((e) => e.t === 'roll' && e.pid === 'd1' && !e.lifeline), 'rolled as the daily');
+  // d2 holds a saved weekly bonus and no daily: a noWeekly roll from the same day (another tab already used it) is refused
+  p2.accBonus = 1; clock += 3600e3; g.accAt = 0;
+  r = await g.act(U('2'), 'roll', { noWeekly: true, day: g.state.day });
+  assert(r.error && r.code === 'roll-used' && p2.accBonus === 1, 'noWeekly same day refused: ' + JSON.stringify(r));
+  // the real case: d2 has today's daily, the page shows Ready to roll, and the reset passes before the tap arrives
+  const day0 = g.state.day; ACC.daily.bl2 += 1; g.accAt = 0; await g.accRefresh({ force: true });
+  assert(E.canRoll(g.state, 'd2').ok && !E.canRoll(g.state, 'd2').bonus, 'd2 has the day\'s roll');
+  clock = g.meta.nextCutoff + 60e3; g.accAt = 0;
+  r = await g.act(U('2'), 'roll', { noWeekly: true, day: day0 });
+  assert(g.state.day === day0 + 1, 'the day turned over first');
+  assert(r.error && r.code === 'turned-over' && p2.accBonus === 1, 'noWeekly after the reset refused: ' + JSON.stringify(r));
+  r = await g.act(U('2'), 'roll', {});
+  assert(!r.error && p2.accBonus === 0, 'the bonus button still spends it: ' + r.error);
+  ok('rolls: lifeline kept when the daily is found, noWeekly never spends the weekly bonus');
+}
 // The chat link: a clan with chat = "off" (GenX: the game posts into a channel players can't write in) still gets
 // the channel for the header button, marked post: false so the page drops the "brag about it" card.
 {

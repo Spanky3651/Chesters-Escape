@@ -404,6 +404,15 @@ assert.strictEqual(cardsSeen.size, 20);
     assert(!s2.events.some((e) => e.t === 'roll' && e.lifeline), 'the lifeline roll left the log');
     assert.strictEqual(E.tallyOf(s2, 'b').lifeUsed, 1, 'trimmed lifeline roll counted in the tally');
   }
+  // a daily found while paused for leaving the clan is marked, so the thread doesn't say the roll unlocked
+  {
+    const s3 = E.createGame({ board: C.boardFor(), cards: C.cardsFor('snowy'), themeId: 'snowy', settings, rng: seeded(51) });
+    E.addPlayer(s3, { id: 'c', name: 'c', blId: '3' }); E.chooseRoute(s3, 'c', 'longer');
+    E.accUpdate(s3, { 3: { d: 1, w: 0, c: 'genx-clan' } }, t0, all, true, 'genx-clan');
+    E.accUpdate(s3, { 3: { d: 2, w: 0, c: 'other' } }, t0 + 3600000, all, false, 'genx-clan');
+    const m = s3.events.filter((e) => e.t === 'mission' && e.pid === 'c').pop();
+    assert(s3.players.c.paused && m && m.paused === true, 'paused daily is marked');
+  }
   console.log('lifeline refund ok');
 }
 // Lifelines: 3 to start, one stands in for a day's mission, both dailies in a day earn one back (max 3),

@@ -699,7 +699,7 @@ export class Game extends DurableObject {
       fields.push({ name: '📝 How to join', value: `Open the game, sign in with Discord, paste your BeatLeader profile and pick the ${r} route.` + need, inline: false });
     }
     const card = this.card('Join ' + s.title, {
-      description: (t.tagline ? t.tagline + ' ' : '') + (E.isAcc(s) ? `Finish an AccSaber daily mission to unlock your d4 roll each day. Your first weekly mission each AccSaber week saves a bonus roll you can use any time. Dailies too hard? Everyone gets ${E.LIFELINES} lifelines to roll without one.` : 'Roll a d4 once a day and play the map you land on.') + ' Cards, shortcuts and setbacks along the way. First three to the ' + (t.goal || 'exit') + ' take the podium' + (s.settings.oneFinishPerDay !== false ? `, and only one player can ${t.family === 'taco' ? 'finish' : 'escape'} a day until it fills.` : '.') + (s.settings.exactFinish ? ' You need the exact roll to get out.' : ''),
+      description: (t.tagline ? t.tagline + ' ' : '') + (E.isAcc(s) ? `Finish an AccSaber daily mission to unlock your d4 roll each day. Your first weekly mission each AccSaber week saves a bonus roll you can use on any day you're not sitting out. Dailies too hard? Everyone gets ${E.LIFELINES} lifelines to roll without one.` : 'Roll a d4 once a day and play the map you land on.') + ' Cards, shortcuts and setbacks along the way. First three to the ' + (t.goal || 'exit') + ' take the podium' + (s.settings.oneFinishPerDay !== false ? `, and only one player can ${t.family === 'taco' ? 'finish' : 'escape'} a day until it fills.` : '.') + (s.settings.exactFinish ? ' You need the exact roll to get out.' : ''),
       fields
     });
     if (this.shotFits()) card.image = { url: (this.env.GAME_PAGE || '').replace(/\/?$/, '/') + t.shot };
@@ -991,7 +991,7 @@ export class Game extends DurableObject {
       fields.push({ name: '👑 Out front', value: clip(`${head}, ${plural(a.left, 'space')} from the ${goal}.` + after), inline: false });
     }
     const missions = evs.filter((e) => e.t === 'mission').length;
-    const desc = (E.isAcc(s) ? `${plural(rolls, 'roll')} and ${plural(missions, 'daily mission')} finished on day ${day}.` : `${plural(rolls, 'roll')} and ${plural(clears, 'map')} cleared on day ${day}.`) + (s.status === 'running' ? (E.isAcc(s) ? ` Day ${s.day} is open: finish a daily mission and roll your d4!` : ` Day ${s.day} is open, roll your d4!`) : '');
+    const desc = (E.isAcc(s) ? `${plural(rolls, 'roll')} on day ${day}, and ${plural(missions, 'player')} finished a daily mission.` : `${plural(rolls, 'roll')} and ${plural(clears, 'map')} cleared on day ${day}.`) + (s.status === 'running' ? (E.isAcc(s) ? ` Day ${s.day} is open: finish a daily mission and roll your d4!` : ` Day ${s.day} is open, roll your d4!`) : '');
     return this.card('📰 Day ' + day + ' recap', { description: desc, fields: fields.slice(0, 10) });
   }
   // Who was still racing at the end of a game day and how far each had to go, read back from the
@@ -1250,7 +1250,20 @@ export class Game extends DurableObject {
           if (E.isAcc(s) && (a.lifeline || ['mission', 'paused'].includes(E.canRoll(s, pid).code))) await this.accRefresh({ by: pid });
           // Map game: a player paused for leaving the BeatLeader clan may have added it back.
           if (s.players[pid] && s.players[pid].paused === 'bl') await this.blClanCheck([pid]);
-          result = E.roll(s, pid, { rng, lifeline: !!a.lifeline }); delete result.player; break;
+          // A lifeline roll whose check just found today's daily rolls as the daily instead: the lifeline stays.
+          let life = !!a.lifeline;
+          if (life && E.isAcc(s) && s.players[pid] && s.players[pid].rolledDay !== s.day && E.accDaily(s, s.players[pid])) life = false;
+          // noWeekly: the page meant the day's roll (or a Roll again card). If the day turned over before it got here, only
+          // the saved weekly bonus would be left, so refuse instead of quietly spending it.
+          if (a.noWeekly && !life && E.isAcc(s)) {
+            const c = E.canRoll(s, pid);
+            // The page sends the day it saw: a new day means the reset took the roll; the same day means it was already
+            // used (another tab or device, or a double tap).
+            if (c.ok && c.bonus) return a.day != null && Number(a.day) === s.day
+              ? { error: 'That roll was already used. Your weekly bonus roll is still saved.', code: 'roll-used' }
+              : { error: 'The day turned over, so that roll is gone. Your weekly bonus roll is still saved.', code: 'turned-over' };
+          }
+          result = E.roll(s, pid, { rng, lifeline: life }); delete result.player; break;
         }
         case 'verify':
           this.mine(s, pid);
@@ -1874,7 +1887,7 @@ export class Game extends DurableObject {
         if (opts.cutoff || e.pid === opts.by || p.rolledDay === s.day || !E.canRoll(s, e.pid).ok) continue;
         msg = { title: 'Daily mission found', body: 'Your roll is unlocked. Roll before the day turns over or it\'s gone.', tag: 'mission-' + e.day, cut: this.meta.nextCutoff };
       } else if (e.t === 'weekly' && !e.host) {
-        msg = { title: 'Weekly bonus roll saved', body: 'You finished a weekly mission. Use the bonus roll any day this game.', tag: 'weekly-' + E.accWeek(e.at) };
+        msg = { title: 'Weekly bonus roll saved', body: 'You finished a weekly mission. Use the bonus roll any day you\'re not sitting out.', tag: 'weekly-' + E.accWeek(e.at) };
       } else if (e.t === 'lifeline-back') {
         // One read that sees both dailies after a lifeline roll gives two back: one push, the both-dailies one.
         if (e.refund && evs.some((x) => x.t === 'lifeline-back' && !x.refund && x.pid === e.pid && x.day === e.day)) continue;
@@ -2013,7 +2026,7 @@ export class Game extends DurableObject {
     const medal = ['🥇', '🥈', '🥉'];
     const goal = this.theme().goal || 'exit', tot = this.totals(), out = s.final.filter((r) => r.escaped).length;
     const fields = s.final.filter((r) => r.place <= 3).slice(0, 6).map((r) => ({ name: `${medal[r.place - 1]} ${md(s.players[r.pid].name)}`, value: r.escaped ? `Day ${r.day}` : `${r.left} to go`, inline: true }));
-    const done = E.isAcc(s) ? plural(tot.missions, 'daily mission') + ' finished' : plural(tot.clears, 'map') + ' cleared';
+    const done = E.isAcc(s) ? plural(tot.missions, 'player-day') + ' with a daily mission' : plural(tot.clears, 'map') + ' cleared';
     fields.push({ name: '📊 By the numbers', value: `${plural(s.final.length, 'player')} · ${done} · ${out} made it to the ${goal}`, inline: false });
     if (tot.best && s.players[tot.best.pid]) {
       const song = tot.best.key ? await this.songName(tot.best.key) : '';
