@@ -2259,6 +2259,10 @@
         else if (e.t === 'claim-rejected') mine.push('❌ The host could not confirm your run');
         else if (e.t === 'lost-turn') mine.push('💤 You sat out day ' + e.day);
         else if (e.t === 'host-move' || e.t === 'host-reset') mine.push('🧹 The host moved your token');
+        else if (e.t === 'weekly') mine.push(e.host ? '⭐ The host added this week\'s <b>bonus roll</b>' : '⭐ You finished a weekly mission: <b>bonus roll</b> saved');
+        else if (e.t === 'lifeline-back') mine.push('❤️ You got a lifeline back (' + (e.refund ? 'a daily after your lifeline roll' : 'both dailies') + ' on day ' + e.day + ')');
+        else if (e.t === 'paused') mine.push('⏸️ Your rolls were paused: you left the clan');
+        else if (e.t === 'unpaused') mine.push('▶️ You\'re back in the clan, rolls are on again');
         else if (e.t === 'pass' && E.passedOver(s, e).length) mine.push('⚡ You passed ' + E.passedOver(s, e).map(function (q) { return '<b>' + esc(s.players[q].name) + '</b>'; }).join(' and '));
         return;
       }
@@ -2275,6 +2279,12 @@
       else if (e.t === 'end') others.push('🏆 The game ended');
     });
     if (cleared.length) mine.unshift(cleared.length === 1 ? '✅ Your map <b>!bsr ' + esc(cleared[0]) + '</b> was cleared' : '✅ ' + cleared.length + ' of your maps were cleared: <b>!bsr ' + cleared.map(esc).join(', ') + '</b>');
+    // A day whose daily unlocked a roll that was never used: it expired at the reset.
+    if (E.isAcc(s)) for (var dd = prev.day; dd < s.day; dd++) {
+      var mined = s.events.some(function (e) { return e.pid === store.me && e.t === 'mission' && e.day === dd && !e.paused; });
+      var rolledDd = s.events.some(function (e) { return e.pid === store.me && ((e.t === 'roll' && !e.weekly) || e.t === 'lost-turn') && e.day === dd; });
+      if (mined && !rolledDd) mine.push('⌛ Your day ' + dd + ' roll expired unused');
+    }
     if (cards) others.push('🃏 ' + cards + (cards === 1 ? ' card was' : ' cards were') + ' drawn');
     var now = myPlace(), lines = mine.slice();
     if (now && prev.place && now !== prev.place) lines.unshift(now < prev.place ? '⬆️ You moved up to <b>' + ordinal(now) + '</b> (you were ' + ordinal(prev.place) + ')' : '⬇️ You dropped to <b>' + ordinal(now) + '</b> (you were ' + ordinal(prev.place) + ')');
