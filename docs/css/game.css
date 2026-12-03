@@ -1323,6 +1323,12 @@ html.sw-in::after { content: ''; position: fixed; inset: 0; z-index: 9000; backg
 .turn-dc span { color: var(--muted); }
 .turn-dc:hover span, .turn-dc:focus-visible span { color: var(--text); text-decoration: underline; }
 .turn-dc .tdc-go { width: 13px; height: 13px; margin-left: 2px; color: var(--muted); flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* No channel to post in (GenX, the demo): the same headline as a plain status line, with the thread's icon */
+.turn-dc.tdc-status { cursor: default; }
+.turn-dc.tdc-status:hover span { color: var(--muted); text-decoration: none; }
+.turn-dc .fi { display: grid; place-items: center; width: 18px; height: 18px; flex: none; }
+.turn-dc .fi svg { width: 17px; height: 17px; fill: currentColor; fill-opacity: .22; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.turn-dc .fi-good { color: var(--good); } .turn-dc .fi-bad { color: var(--bad); } .turn-dc .fi-gold { color: var(--gold); } .turn-dc .fi-info { color: var(--muted); }
 .toast.act { pointer-events: auto; }   /* a toast with a link in it (Discord's "use the browser instead") */
 .toast a { color: #8f99ff; margin-left: 6px; }
 /* Host tools, Alerts: how the Discord feed is doing */

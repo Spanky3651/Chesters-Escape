@@ -684,12 +684,17 @@
     start: ['Back to the start?', 'Get some sympathy in the {c} chat'],
     bad: ['Rough day?', 'Tell the {c} about it in Discord']
   };
+  // With no channel to post in (GenX's is read-only, or the demo), the same headline shows as a plain status line
+  // with the thread's icon for that moment.
+  var STATUS_LINES = { escaped: 'Nice finish', cleared: 'Map cleared', weekly: 'Bonus roll earned', start: 'Tough break, plenty of game left', bad: 'Tomorrow is a new roll' };
   function chatNudge(p) {
     // post: false: players can't write in the game's channel (GenX), so there's nowhere to brag.
-    var chat = store.mode === 'live' && store.chat && store.chat.url && store.chat.post !== false && store.chat.url, s = st(); if (!chat) return '';
+    var chat = store.mode === 'live' && store.chat && store.chat.url && store.chat.post !== false && store.chat.url, s = st();
     var ev = s.events.filter(function (e) { return e.pid === p.id && e.day === s.day && (e.t === 'escaped' || e.t === 'cleared' || e.t === 'weekly' || e.t === 'start' || e.t === 'lost-turn' || e.t === 'skip' || (e.t === 'move' && e.n < 0)); }).pop();
     if (!ev) return '';
-    var line = CHAT_LINES[ev.t] || CHAT_LINES.bad, c = store.chat.name || 'game';
+    var key = CHAT_LINES[ev.t] ? ev.t : 'bad', line = CHAT_LINES[key];
+    if (!chat) return '<div class="turn-dc tdc-status">' + feedIcon(ev, evText(ev) || {}) + '<div><b>' + esc(line[0]) + '</b><span>' + esc(STATUS_LINES[key]) + '</span></div></div>';
+    var c = store.chat.name || 'game';
     return '<a class="turn-dc" href="' + esc(chat) + '" target="_blank" rel="noopener"><i class="tdc-ic">' + DISCORD_LOGO + '</i><div><b>' + esc(line[0]) + '</b><span>' + esc(line[1].replace('{c}', c)) + '</span></div>' +
       '<svg class="tdc-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>';
   }
