@@ -693,7 +693,11 @@
     var ev = s.events.filter(function (e) { return e.pid === p.id && e.day === s.day && (e.t === 'escaped' || e.t === 'cleared' || e.t === 'weekly' || e.t === 'start' || e.t === 'lost-turn' || e.t === 'skip' || (e.t === 'move' && e.n < 0)); }).pop();
     if (!ev) return '';
     var key = CHAT_LINES[ev.t] ? ev.t : 'bad', line = CHAT_LINES[key];
-    if (!chat) return '<div class="turn-dc tdc-status">' + feedIcon(ev, evText(ev) || {}) + '<div><b>' + esc(line[0]) + '</b><span>' + esc(STATUS_LINES[key]) + '</span></div></div>';
+    var status = STATUS_LINES[key];
+    // The weekly line only shows when you can't roll, so the bonus is usually spent by then: say so. Still saved
+    // means a lost-turn day (or a pause) is holding it.
+    if (key === 'weekly') status = s.events.some(function (e) { return e.t === 'roll' && e.weekly && e.pid === p.id && e.day === s.day && e.id > ev.id; }) ? 'Bonus roll earned and used' : (p.accBonus || 0) > 0 ? 'Bonus roll saved' : status;
+    if (!chat) return '<div class="turn-dc tdc-status">' + feedIcon(ev, evText(ev) || {}) + '<div><b>' + esc(line[0]) + '</b><span>' + esc(status) + '</span></div></div>';
     var c = store.chat.name || 'game';
     return '<a class="turn-dc" href="' + esc(chat) + '" target="_blank" rel="noopener"><i class="tdc-ic">' + DISCORD_LOGO + '</i><div><b>' + esc(line[0]) + '</b><span>' + esc(line[1].replace('{c}', c)) + '</span></div>' +
       '<svg class="tdc-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>';
