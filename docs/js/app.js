@@ -648,7 +648,10 @@
       // sit in the strip below as the ways to roll without one.
       if (wkRoll && !wkRolled) html += '<b>' + esc(rollTitle({ code: 'mission' })) + '</b><p>' + esc(rollWhy({ code: 'mission' }, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn" id="accCheck">Check my missions</button>' +
         '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, true) + bonusHtml(p);
-      else if (can.ok) html += '<b>' + (wkRoll ? 'Weekly bonus roll' : bonusNow ? 'Bonus roll' : 'Ready to roll') + '</b><p>' +
+      // AccSaber: the day's roll from a daily mission is gone at the reset, so a countdown pill says when (a saved
+      // weekly bonus or a Roll again card doesn't expire that way, so they get none).
+      else if (can.ok) html += '<b>' + (wkRoll ? 'Weekly bonus roll' : bonusNow ? 'Bonus roll' : 'Ready to roll') + '</b>' +
+        (E.isAcc(s) && !wkRoll && !bonusNow ? '<span class="exp-chip" title="An unused roll doesn\'t carry over to the next day">Expires in <span data-countdown="' + E.nextCutoff(s.settings) + '">' + fmtLeft(E.nextCutoff(s.settings) - Date.now()) + '</span></span>' : '') + '<p>' +
         (wkRolled ? 'You rolled today. Your weekly bonus roll is saved until you use it, so roll it now or keep it for another day.' : 'Roll the d4 and move that many spaces.') +
         (E.isAcc(s) && p.accBonus > (wkRoll ? 1 : 0) ? ' You also have ' + (p.accBonus - (wkRoll ? 1 : 0) > 1 ? (p.accBonus - (wkRoll ? 1 : 0)) + ' weekly bonus rolls' : 'a weekly bonus roll') + ' saved.' : '') + '</p><button type="button" class="btn" id="rollBtn">' + (wkRoll ? 'Roll the weekly bonus' : 'Roll the d4') + '</button>';
       else if (can.code === 'paused' && p.paused === 'bl') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row"><button type="button" class="btn" id="blCheck">Check again</button>' +
@@ -2313,7 +2316,7 @@
     });
     var tip = function (icon, html) { return '<li><span class="hw-ti" aria-hidden="true">' + icon + '</span><span>' + html + '</span></li>'; };
     var tips = '<ul class="hw-tips">' +
-      (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. The first weekly mission each week adds one bonus roll, saved until you use it. The game checks AccSaber for you every 15 minutes, or press Check my missions any time. AccSaber can take up to 10 minutes to show a finished mission.') +
+      (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. Roll that day: an unused roll doesn\'t carry over to the next day. The first weekly mission each week adds one bonus roll, saved until you use it. The game checks AccSaber for you every 15 minutes, or press Check my missions any time. AccSaber can take up to 10 minutes to show a finished mission.') +
         tip('🛟', 'Dailies too hard today? Everyone starts with ' + E.LIFELINES + ' lifelines. Use one to take that day\'s roll without a mission. Finish a daily later that day and you get it back. Finish both dailies in one day to earn one back, up to ' + E.LIFELINES + '. Still one roll a day: a lifeline never adds an extra roll.') :
       tip('🎵', 'Every roll ends with a map. Stop on a space without one and you get a bonus map, unless a card took away turns: losing them is the setback.' + (breaks.length ? ' ' + breaks.join(' and ') + (breaks.length > 1 ? ' spaces are the only breaks.' : ' is the only break.') : ''))) +
       tip('🔗', acc ? 'Moved by a card or event? Whatever you land on that way (back to start, lose a turn, move spaces, cards) is skipped.' : 'Moved by a card or event? Play the space if it\'s a map. Anything else you land on that way (back to start, lose a turn, move spaces, cards) is skipped.') +
