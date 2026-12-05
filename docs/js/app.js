@@ -2608,7 +2608,7 @@
     if (signinData) drawSignins(box);
     if (signinBusy || !store.signins) return;
     signinBusy = true;
-    store.signins().then(function (r) { signinBusy = false; if (r && r.log) { signinData = r; signinAt = Date.now(); } var b = $('signinBox'); if (b) drawSignins(b); }, function () { signinBusy = false; var b = $('signinBox'); if (b && !signinData) b.innerHTML = '<p class="why">Couldn\'t load the sign-in problems right now.</p>'; });
+    store.signins().then(function (r) { signinBusy = false; if (r && r.log) { signinData = r; signinAt = Date.now(); } var b = $('signinBox'); if (b) drawSignins(b); }, function () { signinBusy = false; var b = $('signinBox'), sec = $('signinSec'); if (b && !signinData) { b.innerHTML = '<p class="why">Couldn\'t load the sign-in problems right now.</p>'; if (sec) sec.hidden = false; } });
   }
   function etStamp(t) { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
   // When a Discord account was made, from its id (the first bits are a timestamp). '' for anything that isn't an id.
@@ -2616,8 +2616,9 @@
     try { if (!/^\d{15,22}$/.test(String(id || ''))) return ''; var t = Math.floor(Number(id) / 4194304) + 1420070400000; return new Date(t).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }); } catch (e) { return ''; }
   }
   function drawSignins(box) {
-    var list = (signinData && signinData.log) || [];
-    if (!list.length) { box.innerHTML = '<p class="why">No sign-in problems logged.</p>'; return; }
+    var list = (signinData && signinData.log) || [], sec = $('signinSec');
+    if (sec) sec.hidden = !list.length;
+    if (!list.length) { box.innerHTML = ''; return; }
     var blUrl = function (id) { return 'https://beatleader.com/u/' + encodeURIComponent(id); };
     var html = '<ol class="sign-list">' + list.map(function (e) {
       var times = e.n > 1 ? ' <span class="sign-n">' + e.n + ' times</span>' : '';
@@ -3138,8 +3139,8 @@
 
     // ---- Today: day to day. What needs the host, recent changes, the current day, and who's been on.
     // Setting up a game (start, sign-ups, end, the next game) lives on the Game tab. ----
-    T.today += '<section class="hsec' + (todo ? ' attn' : '') + '"><h3>Needs you' + (todo ? ' <span class="nav-badge">' + todo + '</span>' : '') + '</h3>';
-    if (!todo) T.today += '<p>Nothing needs you right now. ' + (over ? 'People waiting to get in show up here.' : 'Runs to approve and people waiting to get in show up here.') + '</p>';
+    // Needs you only shows when something does: runs to approve, people waiting, or asks to join.
+    if (todo) T.today += '<section class="hsec attn"><h3>Needs you <span class="nav-badge">' + todo + '</span></h3>';
     if (claims.length) T.today += '<h4 class="hsub">Runs to approve</h4>' + claims.map(function (x) { return claimCard(s, x.p, x.c); }).join('');
     if (waiting.length) T.today += '<h4 class="hsub">Waiting to get in</h4>' + waiting.map(function (w) {
       return '<div class="claim row" style="justify-content:space-between"><span><b>' + esc(w.name) + '</b> <span class="why">' + esc(w.id) + '</span></span><span class="row">' +
@@ -3149,8 +3150,9 @@
       return '<div class="claim row" style="justify-content:space-between"><span><b>' + esc(w.name) + '</b> <span class="why">as <a href="https://beatleader.com/u/' + encodeURIComponent(w.blId) + '" target="_blank" rel="noopener">' + esc(w.blName || w.blId) + '</a> on BeatLeader</span></span><span class="row">' +
         '<button type="button" class="btn small good" data-h="approvejoin" data-id="' + esc(w.id) + '">Let in</button><button type="button" class="btn small ghost" data-h="declinejoin" data-id="' + esc(w.id) + '">Decline</button></span></div>';
     }).join('');
-    T.today += '</section>';
-    T.today += '<section class="hsec"><div class="thread-head"><h3>Sign-in problems</h3><button type="button" class="icon-btn refresh-btn" data-h="signins-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20.5V16h-4.5"/></svg></button></div><p>Players who could not sign in or join, with what went wrong and what they can do about it. Each entry also shows the connection it came from (IP, network, place). You also get a notification for each one (the same player and reason only once every 10 minutes). Times are Eastern.</p><div id="signinBox"><p class="why">Loading</p></div></section>';
+    if (todo) T.today += '</section>';
+    // Sign-in problems stays hidden until the log has an entry (drawSignins shows it).
+    T.today += '<section class="hsec" id="signinSec" hidden><div class="thread-head"><h3>Sign-in problems</h3><button type="button" class="icon-btn refresh-btn" data-h="signins-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20.5V16h-4.5"/></svg></button></div><p>Players who could not sign in or join, with what went wrong and what they can do about it. Each entry also shows the connection it came from (IP, network, place). You also get a notification for each one (the same player and reason only once every 10 minutes). Times are Eastern.</p><div id="signinBox"><p class="why">Loading</p></div></section>';
     T.today += '<section class="hsec"><div class="thread-head"><h3>Visits</h3><button type="button" class="icon-btn refresh-btn" data-h="visits-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20.5V16h-4.5"/></svg></button></div><p>When signed-in people opened the game and when they left. Coming back within 10 minutes counts as the same visit, so a visit ends 10 minutes after they close it, switch away or lock their phone. The last two weeks are kept.</p><div id="visitBox"><p class="why">Loading</p></div></section>';
     var ud = store.undoInfo ? store.undoInfo() : null;
     if (ud && ud.list.length) {
