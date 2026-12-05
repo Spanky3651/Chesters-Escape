@@ -21,7 +21,7 @@ globalThis.fetch = async (url, init) => {
   }
   if (url.includes('/player/') && BLMISSING.has(url.split('/player/')[1])) return { ok: false, status: 404, json: async () => ({}) };
   if (url.includes('/player/') && !blUp) return { ok: false, status: 503, json: async () => ({}) };
-  if (url.includes('/player/')) { const id = url.split('/player/')[1]; return { ok: true, status: 200, json: async () => ({ id, name: 'N' + id, socials: BLDISC[id] ? [{ service: 'Discord', userId: BLDISC[id] }] : [], clans: (BLCLAN[id] || []).map((c) => ({ id: c, tag: c === 85 ? 'GENX' : 'X' })) }) }; }
+  if (url.includes('/player/')) { const id = url.split('/player/')[1]; return { ok: true, status: 200, json: async () => ({ id, name: 'N' + id, socials: BLDISC[id] ? [{ service: 'Discord', userId: BLDISC[id], user: 'dc' + BLDISC[id] }] : [], clans: (BLCLAN[id] || []).map((c) => ({ id: c, tag: c === 85 ? 'GENX' : 'X' })) }) }; }
   if (!url.includes('accsaber')) return { ok: false, status: 500, text: async () => '', json: async () => ({}) };
   if (!accUp) return { ok: false, status: 503, text: async () => '' };
   if (url.includes('/v1/users/')) return { ok: true, status: 200, json: async () => ({ clan: { slug: 'genx-clan' } }) };
@@ -416,9 +416,62 @@ const fresh = async (opts = {}) => { const g = await setup(opts); g.state.settin
   assert(!r || !r.error, r && r.error);
   const e = g.meta.signinLog.find((x) => x.id === '2');
   assert(e && e.code === 'no-link' && /^Taken off the sign-up list/.test(e.why) && /Ask the host/.test(e.fix), 'logged with the fix');
+  assert(e.vet === true && e.blName && !('typed' in e), 'the check before the start logs the profile it found, nothing typed');
   assert.strictEqual(alerts(g).length, 0, 'the "taken off" push already covers it');
   assert((g.hostMsgs || []).some((m) => /taken off/.test(m.title)));
   ok('players taken off at the pre-start check are in the log');
+}
+{
+  // the log keeps what they typed, which button, what the game found and where the request came from; the page and the push never get it
+  clock = Date.UTC(2026, 11, 25, 20);
+  const g = await fresh();
+  BLDISC = { bl6: '9', bl4: '4' }; BLCLAN = { bl6: [85], bl4: [12, 40] }; BLMISSING = new Set();
+  const NET = { ip: '203.0.113.42', isp: 'Comcast', loc: 'Columbus, Ohio, US', dev: 'Chrome on Windows' };
+  const r = await g.act({ id: '7', name: 'Seven', handle: 'seven.vr' }, 'join', { blId: '  https://beatleader.com/u/bl6' }, NET);
+  assert(r.code === 'other-discord' && !('seen' in r) && !JSON.stringify(r).includes('Nbl6'), 'the page gets only the error');
+  let e = g.meta.signinLog[0];
+  assert.deepStrictEqual([e.typed, e.via, e.handle, e.blName, e.blDiscord, e.blDiscordName, e.bl], ['https://beatleader.com/u/bl6', 'join', 'seven.vr', 'Nbl6', '9', 'dc9', 'bl6']);
+  assert.deepStrictEqual([e.ip, e.isp, e.loc, e.dev], [NET.ip, NET.isp, NET.loc, NET.dev]);
+  assert.strictEqual(e.what, 'BeatLeader is linked to a different Discord');
+  assert(!JSON.stringify(g.hostMsgs).includes('203.0.113.42') && !JSON.stringify(g.hostMsgs).includes('Comcast'), 'the push carries no IP or network');
+  await g.act({ id: '4', name: 'Four' }, 'join', { blId: 'bl4' }, NET);
+  e = g.meta.signinLog[0]; assert.strictEqual(e.code, 'bl-clan'); assert.deepStrictEqual(e.blClans, ['X', 'X']);
+  await g.act({ id: '8', name: 'Eight' }, 'askJoin', { blId: 'bl6', typed: 'my profile bl6' });
+  e = g.meta.signinLog[0]; assert.deepStrictEqual([e.via, e.typed, e.bl], ['ask', 'my profile bl6', 'bl6'], 'the page sends what was typed beside the ID'); assert(!('ip' in e), 'no request, no connection details');
+  // junk in what they typed or the connection is cleaned
+  await g.act({ id: '9', name: 'Nine' }, 'join', { blId: 'ghost\n\u0000' + 'x'.repeat(300) }, { ip: '1.2.3.4<b>', dev: 'a\u0007b' });
+  e = g.meta.signinLog[0]; assert(e.typed.length <= 120 && !/[\u0000-\u001f]/.test(e.typed) && !('ip' in e) && e.dev === 'a b', JSON.stringify(e));
+  await g.act({ id: '9', name: 'Nine' }, 'join', { blId: 'ghost' }, { ip: '2001:db8::1' }); assert.strictEqual(g.meta.signinLog[0].ip, '2001:db8::1', 'IPv6 kept');
+  // already in the game: who has it
+  BLDISC = { bl5: '5' }; BLCLAN = { bl5: [85] };
+  E.addPlayer(g.state, { id: 'd6', discordId: '6', name: 'Six', blId: 'bl5' });
+  await g.act({ id: '5', name: 'Five' }, 'join', { blId: 'bl5' });
+  e = g.meta.signinLog[0]; assert.deepStrictEqual([e.code, e.takenBy, e.blName], ['profile-taken', 'Six', 'Nbl5']);
+  // an anonymous repeat keeps the latest connection
+  const h = await fresh();
+  await h.signinFail({ code: 'discord-token', clan: 'genx', err: 'invalid_grant', ip: '198.51.100.1' });
+  await h.signinFail({ code: 'discord-token', clan: 'genx', err: 'invalid_grant', ip: '198.51.100.2' });
+  e = h.meta.signinLog[0]; assert.deepStrictEqual([e.n, e.ip, e.err, e.what], [2, '198.51.100.2', 'invalid_grant', 'Discord would not finish the sign-in']);
+  // a failure tied to no game goes in every game's log, so it keeps the browser but not the IP, network or place
+  await h.signinFail({ code: 'discord-servers', clan: 'genx', anyGame: true, ip: '198.51.100.3', isp: 'Net', loc: 'Here', dev: 'Chrome on Windows' });
+  e = h.meta.signinLog[0]; assert(e.code === 'discord-servers' && !('ip' in e) && !('isp' in e) && !('loc' in e) && e.dev === 'Chrome on Windows', JSON.stringify(e));
+  // asking with a profile already in the game says who has it
+  await g.act({ id: '11', name: 'Eleven' }, 'askJoin', { blId: 'bl6' });
+  BLDISC.bl7 = ''; BLCLAN.bl7 = [85]; E.addPlayer(g.state, { id: 'd12', discordId: '12', name: 'Twelve', blId: 'bl7' });
+  await g.act({ id: '11', name: 'Eleven' }, 'askJoin', { blId: 'bl7' });
+  e = g.meta.signinLog[0]; assert.deepStrictEqual([e.code, e.via, e.takenBy], ['profile-taken', 'ask', 'Twelve']);
+  ok('the log keeps what was typed, what was found and the connection, and never sends them to the page or the push');
+}
+{
+  // the AccSaber clan they are in
+  clock = Date.UTC(2026, 11, 26, 20);
+  const g = await setup({}); g.state.order.slice().forEach((pid) => E.removePlayer(g.state, pid));
+  BLDISC = { bl5: '5' }; BLCLAN = {};
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => String(url).includes('/v1/users/') ? { ok: true, status: 200, json: async () => ({ clan: { slug: 'other' } }) } : realFetch(url, init);
+  try { await g.act({ id: '5', name: 'Five' }, 'join', { blId: 'bl5' }); } finally { globalThis.fetch = realFetch; }
+  const e = g.meta.signinLog[0]; assert.deepStrictEqual([e.code, e.accClan, e.blName], ['acc-clan', 'other', 'Nbl5']);
+  ok('a wrong AccSaber clan is logged with the clan they are in');
 }
 // ---- the Discord step, through the Worker itself ----
 const W = (await import(R + '/worker/src/index.js')).default;
@@ -469,10 +522,12 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   // not in a clan server, and a server list Discord would not give
   let w = await world();
   DISC = { token: { access_token: 'tok-abc' }, me: { id: '55', username: 'fifty', global_name: 'Fifty' }, guilds: [{ id: 'elsewhere' }] };
-  let res = await callback(w, await state(w), '&code=' + CODE);
+  let res = await W.fetch(new Request('https://api.test/auth/callback?state=' + encodeURIComponent(await state(w, 'genx')) + '&code=' + CODE, { headers: { 'cf-connecting-ip': '192.0.2.88', 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/35.0 Chrome/126.0' } }), w.env);
   assert.strictEqual(res.status, 302); assert(/#noclan$/.test(res.headers.get('location')), 'still sent to the no-game page');
   let e = w.games.main.meta.signinLog[0];
   assert.deepStrictEqual([e.code, e.id, e.name], ['no-clan-server', '55', 'Fifty']); assert(/Join the clan's Discord server/.test(e.fix));
+  assert.deepStrictEqual([e.handle, e.ip, e.dev], ['fifty', '192.0.2.88', 'Quest Browser'], 'the Discord step logs the username and connection');
+  assert(!JSON.stringify(w.games.main.notified).includes('192.0.2.88'), 'not in the push');
   assert.strictEqual(pushes(w), 1); assert(/Fifty/.test(w.games.main.notified[0].m.title));
   assert(!logs(w).includes('tok-abc'));
   w = await world(); DISC.guilds = { message: 'You are being rate limited.' };

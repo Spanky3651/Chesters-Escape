@@ -46,7 +46,7 @@ function coded(msg, code) { const e = new Error(msg); e.code = code; return e; }
 //   the Discord step:  discord-error, discord-token, discord-profile, discord-servers, no-clan-server, server-error
 //   the join checks:   no-access, signups-closed, game-over, bl-input, bl-notfound, bl-down, no-link, other-discord,
 //                      bl-clan, acc-down, acc-no-profile, acc-clan, profile-taken
-// what: a short phrase for the push. why: what went wrong. fix: what the player does about it ('' when only the host can help).
+// what: a short phrase for the push and the log's headline. why: what went wrong. fix: what the player does about it ('' when only the host can help).
 function signinText(code, x = {}) {
   const bl = x.blClan || 'the clan', acc = x.accClan || 'the clan', err = x.err ? ' (' + x.err + ')' : '';
   switch (code) {
@@ -77,6 +77,30 @@ function plainErr(v, max, hide) {
   let t = String(v == null ? '' : v);
   for (const h of [].concat(hide || [])) if (h) t = t.split(String(h)).join('(hidden)');
   return t.replace(/[^A-Za-z0-9 _.,:;()'-]/g, '').slice(0, max || 80).trim();
+}
+// Text from outside (a city, a network name, what a player typed) for the host's log: no control characters, one line, short.
+function cleanText(v, max) { return String(v == null ? '' : v).slice(0, (max || 60) * 4).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 60); }
+// A short browser and device name from the user-agent, e.g. "Chrome on Windows" or "Quest Browser".
+function deviceOf(ua) {
+  ua = String(ua || '');
+  if (!ua) return '';
+  if (/OculusBrowser|Quest/.test(ua)) return 'Quest Browser';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : '';
+  const br = /discord\//i.test(ua) ? 'Discord app' : /Edg(e|A|iOS)?\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return br && os ? br + ' on ' + os : br || os || 'Other browser';
+}
+// An IPv4 or IPv6 address as given, or '' for anything else.
+function ipOf(v) { v = String(v == null ? '' : v).trim(); return /^(\d{1,3}\.){3}\d{1,3}$/.test(v) || (v.includes(':') && /^[0-9A-Fa-f:.]{2,45}$/.test(v)) ? v : ''; }
+// Where a sign-in problem came from, for the host's log only (never in a push): IP, network, place and browser.
+function netOf(req) {
+  if (!req || !req.headers) return {};
+  const cf = req.cf || {};
+  return {
+    ip: ipOf(req.headers.get('cf-connecting-ip')),
+    isp: cleanText(cf.asOrganization, 60),
+    loc: [cf.city, cf.region, cf.country].map((x) => cleanText(x, 40)).filter(Boolean).join(', '),
+    dev: deviceOf(req.headers.get('user-agent'))
+  };
 }
 // Join errors worth logging for the host: the ones the player can fix, or the host may want to know about.
 const SIGNIN_JOIN_CODES = new Set(['no-access', 'signups-closed', 'game-over', 'bl-input', 'bl-notfound', 'bl-down', 'no-link', 'other-discord', 'bl-clan', 'acc-down', 'acc-no-profile', 'acc-clan', 'profile-taken']);
@@ -170,7 +194,7 @@ async function userFrom(env, req, url) {
   if (!mine.length) return null;
   const want = url.searchParams.get('clan');
   const clan = mine.find((c) => c.id === want) || mine[0];
-  return { id: u.id, name: u.name, avatar: u.avatar, clan, clans: mine.map((c) => ({ id: c.id, name: c.name, icon: (u.icons && u.icons[c.id]) || c.icon, color: c.color })), isHost: hosts(env, clan).includes(u.id) };
+  return { id: u.id, name: u.name, handle: u.un || '', avatar: u.avatar, clan, clans: mine.map((c) => ({ id: c.id, name: c.name, icon: (u.icons && u.icons[c.id]) || c.icon, color: c.color })), isHost: hosts(env, clan).includes(u.id) };
 }
 
 function gameStub(env, clan) { return env.GAME.get(env.GAME.idFromName(clan.game)); }
@@ -217,7 +241,7 @@ async function authCallback(env, req, url, ctx) {
   if (!st) return new Response('Sign-in expired. Go back to the game and try again.', { status: 400 });
   const code = url.searchParams.get('code');
   const who = {};   // what we know about the player so far (never the code or a token)
-  const fail = (c, extra) => reportSignin(env, ctx, { ...who, code: c, clan: st.c || '', ...extra });
+  const fail = (c, extra) => reportSignin(env, ctx, { ...who, ...netOf(req), code: c, clan: st.c || '', ...extra });
   if (!code) {
     // Cancelling on Discord's page is the player's choice, not a failure. Any other error from Discord is.
     const de = plainErr(url.searchParams.get('error'), 40);
@@ -242,7 +266,7 @@ async function authCallback(env, req, url, ctx) {
       await fail('discord-profile');
       return new Response('Discord sign-in failed. Go back to the game and try again.', { status: 400 });
     }
-    who.id = String(me.id); who.name = String(me.global_name || me.username || '').slice(0, 60);
+    who.id = String(me.id); who.name = String(me.global_name || me.username || '').slice(0, 60); who.handle = String(me.username || '').slice(0, 40);
     // Which clan servers they are in, plus each server's icon for the game switcher.
     const all = clans(env), member = [], icons = {};
     let guilds = [], guildsFailed = false;
@@ -263,7 +287,7 @@ async function authCallback(env, req, url, ctx) {
     // No picture of their own: Discord's default one for that account, so nobody shows as bare initials.
     let dflt = ''; try { dflt = `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(me.id) >> 22n) % 6n)}.png`; } catch (e) {}
     const avatar = me.avatar ? `https://cdn.discordapp.com/avatars/${me.id}/${me.avatar}.png?size=128` : dflt;
-    const session = await sign(env, { id: me.id, name: me.global_name || me.username, avatar, clans: member, icons, exp: Date.now() + 60 * 24 * 3600 * 1000 });
+    const session = await sign(env, { id: me.id, name: me.global_name || me.username, un: me.username || '', avatar, clans: member, icons, exp: Date.now() + 60 * 24 * 3600 * 1000 });
     return Response.redirect(st.r + '#token=' + encodeURIComponent(session), 302);
   } catch (e) {
     await fail('server-error', { err: plainErr(e && e.message, 120, [code, env.DISCORD_CLIENT_SECRET]) });
@@ -309,7 +333,7 @@ export default {
       if (url.pathname === '/api/act' && req.method === 'POST') {
         if (!user) return json(env, req, { error: 'Sign in with Discord first.', code: 'auth' }, 401);
         const body = await req.json().catch(() => ({}));
-        const r = await gameStub(env, user.clan).act(user, String(body.action || ''), body.args || {});
+        const r = await gameStub(env, user.clan).act(user, String(body.action || ''), body.args || {}, netOf(req));
         if (r.error && r.code === 'no-access') r.status = 403;
         return json(env, req, r, r.error ? (r.status || 400) : 200);
       }
@@ -1166,13 +1190,17 @@ export class Game extends DurableObject {
   }
 
   // Every action goes through here so a join that gets turned away is logged for the host (Host tools, Today, Sign-in problems).
-  async act(user, action, a) {
+  // net: where the request came from (netOf), for the log only.
+  async act(user, action, a, net) {
     const r = await this.actRun(user, action, a);
+    // What a refused join found (the BeatLeader profile and so on) is for the host's log, never sent back to the page.
+    const seen = r && r.seen; if (seen) delete r.seen;
     if (r && r.error && (action === 'join' || action === 'askJoin') && SIGNIN_JOIN_CODES.has(r.code)) {
       try {
-        const typed = String((a && a.blId) || '').match(/[A-Za-z0-9_-]+$/);
+        // What they typed in the box (the page sends it as typed beside the ID it read from it); the ID itself is bl.
+        const raw = String((a && (a.typed != null ? a.typed : a.blId)) || ''), typed = String((a && a.blId) || '').match(/[A-Za-z0-9_-]+$/);
         // The invite-only case already sent the host a "waiting to get in" push, so it is logged without a second one.
-        await this.logSignin({ id: user.id, name: user.name, code: r.code, bl: typed ? typed[0].slice(0, 40) : '' }, { quiet: r.code === 'no-access' });
+        await this.logSignin({ ...(net || {}), ...(seen || {}), id: user.id, name: user.name, handle: user.handle, code: r.code, via: action, typed: raw, bl: typed ? typed[0].slice(0, 40) : '' }, { quiet: r.code === 'no-access' });
       } catch { /* the log never breaks a join */ }
     }
     return r;
@@ -1198,9 +1226,9 @@ export class Game extends DurableObject {
           if (!E.signupsOpen(s)) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
           const bl = await this.blPlayer(a.blId);
           // A game with join checks: the BeatLeader profile must carry this Discord account, and pass the clan check.
-          if (this.joinRule()) { const bad = this.linkErr(bl, user) || await this.clanErr(bl); if (bad) return bad; }
+          if (this.joinRule()) { const bad = this.linkErr(bl, user) || await this.clanErr(bl); if (bad) return { ...bad, seen: { ...bad.seen, profile: bl } }; }
           const taken = s.order.find((id) => id !== pid && s.players[id].blId === bl.id);
-          if (taken) return { error: 'That BeatLeader profile is already in the game.', code: 'profile-taken' };
+          if (taken) return { error: 'That BeatLeader profile is already in the game.', code: 'profile-taken', seen: { profile: bl, takenBy: s.players[taken].name } };
           const isNew = !s.players[pid];
           E.addPlayer(s, { id: pid, discordId: user.id, name: bl.name || user.name, avatar: bl.avatar || user.avatar, blId: bl.id });
           if (this.joinRule()) s.players[pid].checked = this.joinRule();   // which game's join checks they passed
@@ -1221,9 +1249,10 @@ export class Game extends DurableObject {
           if (s.players[pid]) return { error: "You're already in this game." };
           const bl = await this.blPlayer(a.blId);
           if (bl.discord === String(user.id)) return { error: 'Your Discord is linked on BeatLeader now, so you can just join.' };
-          if (bl.discord) return { error: "That BeatLeader profile is linked to a different Discord account, so the host can't let you in with it.", code: 'other-discord' };
-          const bad = await this.clanErr(bl); if (bad) return bad;
-          if (s.order.some((id) => s.players[id].blId === bl.id)) return { error: 'That BeatLeader profile is already in the game.', code: 'profile-taken' };
+          if (bl.discord) return { error: "That BeatLeader profile is linked to a different Discord account, so the host can't let you in with it.", code: 'other-discord', seen: { profile: bl } };
+          const bad = await this.clanErr(bl); if (bad) return { ...bad, seen: { ...bad.seen, profile: bl } };
+          const taken = s.order.find((id) => s.players[id].blId === bl.id);
+          if (taken) return { error: 'That BeatLeader profile is already in the game.', code: 'profile-taken', seen: { profile: bl, takenBy: s.players[taken].name } };
           const asks = (this.meta.joinAsks || []).filter((x) => x.id !== String(user.id) && x.game === s.id);
           asks.push({ id: String(user.id), name: String(user.name || '').slice(0, 60), avatar: user.avatar || '', blId: bl.id, blName: String(bl.name || '').slice(0, 60), game: s.id, at: Date.now() });
           this.meta.joinAsks = asks.slice(-50); s.seq++;
@@ -1606,19 +1635,42 @@ export class Game extends DurableObject {
   }
 
   // --- sign-in problems for the host ---
-  // One log entry per failure, newest first, the last SIGNIN_LOG_MAX kept. Only plain facts go in: the player's Discord name and
-  // id, the game, the error code and the reason. Never a token or the OAuth code.
+  // One log entry per failure, newest first, the last SIGNIN_LOG_MAX kept. Only plain facts go in: the player's Discord name, id
+  // and username, the game, the error code and the reason, what they typed and which button, what the game found on BeatLeader
+  // or AccSaber, and where the request came from (IP, network, place, browser). Never a token or the OAuth code. The IP and
+  // the rest of netOf stay in this host-only log: pushes never carry them.
   // The host gets a push, but a player retrying the same thing inside SIGNIN_ALERT_GAP is only pushed for the first one.
   // A failure with no player attached (Discord never said who) that repeats in that window is counted on its entry.
   // opts.quiet: log only (the host already heard another way). opts.save: false when the caller saves afterwards.
   async logSignin(e, opts = {}) {
     const now = Date.now(), clan = this.clan();
     const t = signinText(e.code, { blClan: clan.blClanName, accClan: clan.accClanName, err: e.err });
-    const entry = { at: now, id: e.id ? String(e.id).slice(0, 30) : '', name: String(e.name || '').slice(0, 60), game: e.anyGame ? '' : String(clan.name || ''), code: String(e.code || 'unknown'), why: (e.vet ? 'Taken off the sign-up list at the check before the start. ' : '') + t.why, fix: t.fix };
+    const what = signinText(e.code, { blClan: clan.blClanName, accClan: clan.accClanName }).what;
+    const entry = { at: now, id: e.id ? String(e.id).slice(0, 30) : '', name: String(e.name || '').slice(0, 60), game: e.anyGame ? '' : String(clan.name || ''), code: String(e.code || 'unknown'), what, why: (e.vet ? 'Taken off the sign-up list at the check before the start. ' : '') + t.why, fix: t.fix };
     if (e.bl) entry.bl = String(e.bl).slice(0, 40);
+    if (e.vet) entry.vet = true;
+    if (e.handle) entry.handle = cleanText(e.handle, 40);
+    if (e.err) entry.err = plainErr(e.err, 40);
+    if (e.typed && cleanText(e.typed, 120)) entry.typed = cleanText(e.typed, 120);
+    if (e.via === 'join' || e.via === 'askJoin') entry.via = e.via === 'askJoin' ? 'ask' : 'join';
+    const pf = e.profile;
+    if (pf && pf.id) {
+      entry.blName = cleanText(pf.name, 60);
+      entry.bl = String(pf.id).slice(0, 40);   // the profile BeatLeader resolved, which can differ from the ID typed
+      if (pf.discord) { entry.blDiscord = String(pf.discord).replace(/\D/g, '').slice(0, 30); if (pf.discordName) entry.blDiscordName = cleanText(pf.discordName, 40); }
+      if (Array.isArray(pf.clanTags)) entry.blClans = pf.clanTags.slice(0, 12).map((x) => cleanText(x, 16)).filter(Boolean);
+    }
+    if (typeof e.accClan === 'string') entry.accClan = cleanText(e.accClan, 40);
+    if (e.takenBy) entry.takenBy = cleanText(e.takenBy, 60);
+    // A failure no game can be tied to goes into every game's log, so its IP, network and place stay out: other clans' hosts
+    // should not see them.
+    const net = e.anyGame ? { dev: e.dev } : e;
+    if (ipOf(net.ip)) entry.ip = ipOf(net.ip);
+    for (const k of ['isp', 'loc', 'dev']) if (net[k]) entry[k] = cleanText(net[k], 80);
     const log = this.meta.signinLog = Array.isArray(this.meta.signinLog) ? this.meta.signinLog : [];
     const same = !entry.id && log.find((x) => !x.id && x.code === entry.code && x.game === entry.game && now - x.at < SIGNIN_ALERT_GAP);
-    if (same) { same.n = (same.n || 1) + 1; same.at = now; log.splice(log.indexOf(same), 1); log.unshift(same); } else log.unshift(entry);
+    // A repeat keeps the latest connection details (the IP can change between tries).
+    if (same) { same.n = (same.n || 1) + 1; same.at = now; for (const k of ['ip', 'isp', 'loc', 'dev', 'err']) { if (entry[k]) same[k] = entry[k]; else delete same[k]; } log.splice(log.indexOf(same), 1); log.unshift(same); } else log.unshift(entry);
     if (log.length > SIGNIN_LOG_MAX) log.length = SIGNIN_LOG_MAX;
     let pushed = [];
     const seen = this.meta.signinSeen = this.meta.signinSeen || {};
@@ -1748,7 +1800,7 @@ export class Game extends DurableObject {
     if (!r.ok) throw coded('No BeatLeader player found for that ID.', 'bl-notfound');
     const p = await r.json();
     const dc = (p.socials || []).find((x) => x.service === 'Discord');
-    return { id: String(p.id), name: p.name, avatar: p.avatar || '', discord: dc ? String(dc.userId || '') : '', clans: (p.clans || []).map((c) => String(c.id)) };
+    return { id: String(p.id), name: p.name, avatar: p.avatar || '', discord: dc ? String(dc.userId || '') : '', discordName: dc ? String(dc.user || '') : '', clans: (p.clans || []).map((c) => String(c.id)), clanTags: (p.clans || []).map((c) => String(c.tag || c.id)) };
   }
   // AccSaber mode: mission counts from AccSaber's public "Most missions done" leaderboards (daily and
   // weekly). There's no per-player lookup, so the pages are read until every player is found. Each
@@ -1798,7 +1850,7 @@ export class Game extends DurableObject {
       const au = await this.accUser(bl.id);
       if (au === undefined) return { error: "AccSaber didn't answer. Try again in a minute.", code: 'acc-down' };
       if (!au) return { error: 'There is no AccSaber profile for that BeatLeader account yet. Set one up on accsaber.com, then sign up.', code: 'acc-no-profile' };
-      if (au.clan !== want) return { error: 'This game is for the ' + this.clan().accClanName + ' on AccSaber. Join the clan on accsaber.com, then sign up.', code: 'acc-clan' };
+      if (au.clan !== want) return { error: 'This game is for the ' + this.clan().accClanName + ' on AccSaber. Join the clan on accsaber.com, then sign up.', code: 'acc-clan', seen: { accClan: au.clan || '' } };
     }
     return null;
   }
@@ -1825,22 +1877,22 @@ export class Game extends DurableObject {
       const p = s.players[pid];
       if (!p.blId || !p.discordId) continue;
       if (!this.take(2)) break;
-      let why, wcode;
+      let why, wcode, vb = null, va;
       try {
-        const bl = await this.blPlayer(p.blId);
+        const bl = vb = await this.blPlayer(p.blId);
         if (bl.discord !== String(p.discordId) && !(p.manual && !bl.discord)) { why = 'Discord not linked on BeatLeader'; wcode = bl.discord ? 'other-discord' : 'no-link'; }
         else if (rule === 'bl') { why = bl.clans.includes(blWant) ? '' : 'not in ' + this.clan().blClanName + ' on BeatLeader'; wcode = 'bl-clan'; }
         else {
           const au = await this.accUser(bl.id);
           if (au === undefined) continue;
           why = !au ? 'no AccSaber profile' : au.clan !== want ? 'not in the ' + this.clan().accClanName + ' on AccSaber' : '';
-          wcode = !au ? 'acc-no-profile' : 'acc-clan';
+          wcode = !au ? 'acc-no-profile' : 'acc-clan'; if (au) va = au.clan || '';
         }
       } catch { continue; }
       if (why) {
         out.push(p.name + ' (' + why + ')'); E.removePlayer(s, pid);
         // Also in the sign-in log with the fix; no second push, the "taken off" one below covers it.
-        await this.logSignin({ id: p.discordId, name: p.name, code: wcode, bl: p.blId, vet: true }, { quiet: true, save: false }).catch(() => null);
+        await this.logSignin({ id: p.discordId, name: p.name, code: wcode, bl: p.blId, profile: vb, accClan: va, vet: true }, { quiet: true, save: false }).catch(() => null);
       } else p.checked = rule;
       s.seq++; this.dirty = true;
     }

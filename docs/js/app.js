@@ -2424,7 +2424,7 @@
         function submit() {
           go.disabled = true; go.textContent = 'Looking you up';
           var go2 = store.mode === 'live'
-            ? (S.parsePlayer(input.value) ? store.act('join', { blId: S.parsePlayer(input.value) }) : Promise.reject(new Error('Enter your BeatLeader profile link or ID.')))
+            ? (S.parsePlayer(input.value) ? store.act('join', { blId: S.parsePlayer(input.value), typed: input.value.slice(0, 200) }) : Promise.reject(new Error('Enter your BeatLeader profile link or ID.')))
             : S.player(input.value).then(function (pl) {
               var existing = st().order.filter(function (pid) { return st().players[pid].blId === pl.id; })[0];
               if (existing) return store.act('playAs', { pid: existing });
@@ -2440,7 +2440,7 @@
         var ask = body.querySelector('#joinAskGo');
         ask.addEventListener('click', function () {
           ask.disabled = true; ask.textContent = 'Asking';
-          store.act('askJoin', { blId: S.parsePlayer(input.value) }).then(function () {
+          store.act('askJoin', { blId: S.parsePlayer(input.value), typed: input.value.slice(0, 200) }).then(function () {
             track('join-ask'); closeModal(); renderAll(); toast('Asked. Once the host checks it\'s you, you\'re in.', 'good');
           }, function (e) {
             ask.disabled = false; ask.textContent = 'Ask the host instead';
@@ -2611,15 +2611,42 @@
     store.signins().then(function (r) { signinBusy = false; if (r && r.log) { signinData = r; signinAt = Date.now(); } var b = $('signinBox'); if (b) drawSignins(b); }, function () { signinBusy = false; var b = $('signinBox'); if (b && !signinData) b.innerHTML = '<p class="why">Couldn\'t load the sign-in problems right now.</p>'; });
   }
   function etStamp(t) { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
+  // When a Discord account was made, from its id (the first bits are a timestamp). '' for anything that isn't an id.
+  function discordSince(id) {
+    try { if (!/^\d{15,22}$/.test(String(id || ''))) return ''; var t = Math.floor(Number(id) / 4194304) + 1420070400000; return new Date(t).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }); } catch (e) { return ''; }
+  }
   function drawSignins(box) {
     var list = (signinData && signinData.log) || [];
     if (!list.length) { box.innerHTML = '<p class="why">No sign-in problems logged.</p>'; return; }
+    var blUrl = function (id) { return 'https://beatleader.com/u/' + encodeURIComponent(id); };
     var html = '<ol class="sign-list">' + list.map(function (e) {
+      var times = e.n > 1 ? ' <span class="sign-n">' + e.n + ' times</span>' : '';
+      // Entries from before the headline was kept show the full reason instead.
+      var head = e.what ? '<div class="sg-head" title="' + esc(e.why || '') + '">' + esc(e.what) + times + (e.vet ? ' <span class="sg-dim">Taken off at the check before the start</span>' : '') + '</div>'
+        : '<div class="sign-why">' + esc(e.why || '') + times + '</div>';
+      var kv = [];
+      var typed = e.typed || e.bl;
+      if (typed) kv.push([e.typed ? 'Entered' : 'BeatLeader ID', '<code>' + esc(typed) + '</code>' + (e.via ? ' <span class="sg-dim">with ' + (e.via === 'ask' ? 'Ask the host' : 'Join') + '</span>' : '')]);
+      if (e.err) kv.push([e.code === 'server-error' ? 'Server error' : 'Discord said', '<code>' + esc(e.err) + '</code>']);
+      if (e.handle) kv.push(['Signed in as', '@' + esc(e.handle)]);
+      if (e.blName) kv.push(['Profile', '<a href="' + blUrl(e.bl) + '" target="_blank" rel="noopener">' + esc(e.blName) + '</a>']);
+      if (e.code === 'other-discord' && e.blDiscord) kv.push(['Profile linked to', '<span class="bad">' + esc(e.blDiscordName || 'Another account') + '</span> <span class="sg-dim">' + esc(e.blDiscord) + '</span>']);
+      if (e.code === 'no-link' && e.blName) kv.push(['Profile linked to', '<span class="bad">No Discord</span>']);
+      if (e.blClans && e.code === 'bl-clan') kv.push(['Their clans', '<span class="bad">' + (e.blClans.length ? esc(e.blClans.join(', ')) : 'None') + '</span>']);
+      if (e.accClan != null) kv.push(['AccSaber clan', '<span' + (e.code === 'acc-clan' ? ' class="bad"' : '') + '>' + esc(e.accClan || 'None') + '</span>']);
+      if (e.takenBy) kv.push(['Already used by', '<span class="bad">' + esc(e.takenBy) + '</span>']);
+      if (!e.blName && e.bl && !e.typed) kv[0] = ['BeatLeader', '<a href="' + blUrl(e.bl) + '" target="_blank" rel="noopener">' + esc(e.bl) + '</a>'];
+      var since = discordSince(e.id);
+      var l2 = [e.loc, e.dev, since ? 'Discord since ' + since : ''].filter(Boolean);
+      // Where it came from: the IP (with a copy button) and network, then place, browser and Discord account age, then the error code.
+      var net = '<div class="sg-net">' + (e.ip || e.isp ? '<div class="l1">' +
+        (e.ip ? '<code>' + esc(e.ip) + '</code><button type="button" class="sg-copy" data-h="signin-copy" data-ip="' + esc(e.ip) + '" aria-label="Copy IP address" title="Copy IP address"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>' : '') +
+        (e.isp ? '<span class="sg-isp">' + esc(e.isp) + '</span>' : '') + '</div>' : '') +
+        '<div class="l2">' + l2.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '<span class="code">Error <code>' + esc(e.code) + '</code></span></div></div>';
       return '<li class="sign-row"><div class="sign-top"><b class="sign-name">' + esc(e.name || 'Unknown player') + '</b>' + (e.id ? '<span class="sign-id">Discord ' + esc(e.id) + '</span>' : '') +
-        '<span class="vis-tag">' + esc(e.game || 'Sign-in step') + '</span><span class="sign-time">' + esc(etStamp(e.at)) + '</span></div>' +
-        '<div class="sign-why">' + esc(e.why || '') + (e.n > 1 ? ' <span class="sign-n">Happened ' + e.n + ' times in a row.</span>' : '') + '</div>' +
-        (e.fix ? '<div class="sign-fix"><b>To fix:</b> ' + esc(e.fix) + '</div>' : '') +
-        '<div class="sign-code">Error code <code>' + esc(e.code) + '</code>' + (e.bl ? ' · BeatLeader <a href="https://beatleader.com/u/' + encodeURIComponent(e.bl) + '" target="_blank" rel="noopener">' + esc(e.bl) + '</a>' : '') + '</div></li>';
+        '<span class="vis-tag">' + esc(e.game || 'Sign-in step') + '</span><span class="sign-time">' + esc(etStamp(e.at)) + '</span></div>' + head +
+        (kv.length ? '<dl class="sg-kv">' + kv.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' : '') +
+        (e.fix ? '<div class="sign-fix"><b>To fix:</b> ' + esc(e.fix) + '</div>' : '') + net + '</li>';
     }).join('') + '</ol><div class="row"><button type="button" class="btn small ghost" data-h="signins-clear">Clear log</button></div>' +
       '<p class="snote">The newest ' + ((signinData && signinData.max) || 100) + ' are kept.</p>';
     box.innerHTML = html;
@@ -3122,7 +3149,7 @@
         '<button type="button" class="btn small good" data-h="approvejoin" data-id="' + esc(w.id) + '">Let in</button><button type="button" class="btn small ghost" data-h="declinejoin" data-id="' + esc(w.id) + '">Decline</button></span></div>';
     }).join('');
     T.today += '</section>';
-    T.today += '<section class="hsec"><div class="thread-head"><h3>Sign-in problems</h3><button type="button" class="icon-btn refresh-btn" data-h="signins-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20.5V16h-4.5"/></svg></button></div><p>Players who could not sign in or join, with why and what they can do about it. You also get a notification for each one (the same player and reason only once every 10 minutes). Times are Eastern.</p><div id="signinBox"><p class="why">Loading</p></div></section>';
+    T.today += '<section class="hsec"><div class="thread-head"><h3>Sign-in problems</h3><button type="button" class="icon-btn refresh-btn" data-h="signins-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20.5V16h-4.5"/></svg></button></div><p>Players who could not sign in or join, with what went wrong and what they can do about it. Each entry also shows the connection it came from (IP, network, place). You also get a notification for each one (the same player and reason only once every 10 minutes). Times are Eastern.</p><div id="signinBox"><p class="why">Loading</p></div></section>';
     T.today += '<section class="hsec"><div class="thread-head"><h3>Visits</h3><button type="button" class="icon-btn refresh-btn" data-h="visits-refresh" aria-label="Refresh" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3.5V8h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20.5V16h-4.5"/></svg></button></div><p>When signed-in people opened the game and when they left. Coming back within 10 minutes counts as the same visit, so a visit ends 10 minutes after they close it, switch away or lock their phone. The last two weeks are kept.</p><div id="visitBox"><p class="why">Loading</p></div></section>';
     var ud = store.undoInfo ? store.undoInfo() : null;
     if (ud && ud.list.length) {
@@ -3530,6 +3557,7 @@
       case 'visits-refresh': btn.classList.remove('spin'); void btn.offsetWidth; btn.classList.add('spin'); setTimeout(function () { btn.classList.remove('spin'); }, 700); fillVisits(true); break;
       case 'visits-more': visitsAll = true; fillVisits(); break;
       case 'signins-refresh': btn.classList.remove('spin'); void btn.offsetWidth; btn.classList.add('spin'); setTimeout(function () { btn.classList.remove('spin'); }, 700); fillSignins(true); break;
+      case 'signin-copy': copy(btn.dataset.ip || ''); break;
       case 'signins-clear': if (confirm('Clear the whole sign-in problems log?')) { signinData = null; run('clearSignins', {}, 'Sign-in log cleared.').then(function () { fillSignins(true); }); } break;
       case 'stats-refresh': btn.classList.remove('spin'); void btn.offsetWidth; btn.classList.add('spin'); setTimeout(function () { btn.classList.remove('spin'); }, 700); fillStats(true); break;
       case 'stats-more': statsMore[btn.dataset.k] = true; renderStats(); break;

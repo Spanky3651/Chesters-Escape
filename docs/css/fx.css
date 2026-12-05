@@ -423,8 +423,31 @@ img.rx-ico { display: block; object-fit: contain; pointer-events: none; -webkit-
 .sign-fix { font-size: 13.5px; color: var(--muted); }
 .sign-fix b { color: var(--gold); }
 .sign-n { color: var(--gold); font-weight: 700; }
-.sign-code { font-size: 12px; color: var(--muted); }
-.sign-code code { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--raise-2); border: 1px solid var(--line); color: var(--text); }
+/* Sign-in problems: headline, what they entered and what the game found, then where the request came from */
+.sg-head { font-size: 15px; font-weight: 700; color: var(--text); }
+.sg-head .sign-n { font-size: 13px; margin-left: 4px; white-space: nowrap; }
+.sg-kv { display: grid; grid-template-columns: 118px 1fr; gap: 5px 12px; margin: 2px 0; font-size: 14px; }
+.sg-kv dt { color: var(--muted); }
+.sg-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.sg-kv code, .sg-net code { font-size: 12.5px; padding: 1px 6px; border-radius: 6px; background: var(--raise-2); border: 1px solid var(--line); color: var(--text); }
+.sg-kv .bad { color: var(--warn); font-weight: 700; }
+.sg-dim { color: var(--faint); font-size: 12.5px; font-weight: 400; }
+.sg-net { display: grid; gap: 4px; padding-top: 8px; margin-top: 2px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); }
+.sg-net .l1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sg-net .sg-isp { color: var(--text); }
+.sg-net .code { margin-left: auto; color: var(--faint); white-space: nowrap; }
+.sg-net .code code { color: var(--muted); }
+.sg-net .l2 { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.sg-net .l1 code { overflow-wrap: anywhere; min-width: 0; }
+.sg-copy { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 6px; border: 1px solid var(--line-2); background: none; color: var(--muted); cursor: pointer; }
+.sg-copy:hover, .sg-copy:focus-visible { color: var(--accent); border-color: var(--accent); }
+.sg-copy svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sign-list .sign-row { gap: 7px; padding: 12px 14px; }
+@media (max-width: 480px) {
+  .sg-kv { grid-template-columns: 1fr; gap: 0; }
+  .sg-kv dt { font-size: 12.5px; margin-top: 6px; }
+  .sg-kv dt:first-child { margin-top: 0; }
+}
 
 /* who reacted: press and hold a reaction */
 .rx-who { position: fixed; z-index: 60; min-width: 180px; max-width: min(280px, calc(100vw - 16px)); max-height: 50vh; overflow: auto; padding: 10px 12px; border-radius: 14px; background: var(--raise); border: 1px solid var(--line-2); box-shadow: 0 14px 34px rgba(0,0,0,.6); animation: rwIn .14s ease-out; }
