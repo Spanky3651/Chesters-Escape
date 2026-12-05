@@ -2927,9 +2927,10 @@
     var nudge = '';
     // Notifications
     var on = {}; (d.notify.on || []).forEach(function (pid) { on[pid] = 1; });
-    var offList = s.order.filter(function (pid) { return !on[pid]; });
+    var offList = s.order.filter(function (pid) { return !on[pid]; }), onList = s.order.filter(function (pid) { return on[pid]; });
     nudge += '<section class="hsec"><h3>Notifications <small>roll reminders on a phone or computer</small></h3><div class="sbox">' + sBar('Turned on', d.notify.on.length, s.order.length, 'g', '<b>' + d.notify.on.length + '</b> <small>' + (s.order.length ? Math.round(d.notify.on.length / s.order.length * 100) : 0) + '%</small>') + sBar('Not yet', offList.length, s.order.length, '', '<b>' + offList.length + '</b>') +
-      (offList.length ? '<p class="snote">Not yet: ' + offList.slice(0, statsMore.off ? 999 : 12).map(function (pid) { return '<b>' + esc(s.players[pid].name) + '</b>'; }).join(', ') + (!statsMore.off && offList.length > 12 ? ' and ' + (offList.length - 12) + ' more' : '') + '</p>' + (statsMore.off ? '' : sMore('off', offList.length, 12)) : '') + '</div></section>';
+      // Who has them on (in sign-up order), so the host knows who a push reaches.
+      (onList.length ? '<p class="snote">Turned on: ' + onList.slice(0, statsMore.on ? 999 : 12).map(function (pid) { return '<b>' + esc(s.players[pid].name) + '</b>'; }).join(', ') + (!statsMore.on && onList.length > 12 ? ' and ' + (onList.length - 12) + ' more' : '') + '</p>' + (statsMore.on ? '' : sMore('on', onList.length, 12)) : '') + '</div></section>';
     // Signed in, never joined
     var why = { waiting: 'Waiting for you to let them in', 'can-join': 'Can join, hasn\'t', looking: 'Just looking' };
     var lk = d.lurkers || [];
