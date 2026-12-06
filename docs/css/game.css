@@ -511,11 +511,13 @@ body[data-theme="thanksgiving"] .cback { background: repeating-linear-gradient(9
 .card-overlay .btn { opacity: 0; transition: opacity .3s .7s; }
 .card-overlay.ready .btn { opacity: 1; }
 
-.win-overlay { background: rgba(0,0,0,.82); }
-.win-inner { text-align: center; position: relative; }
-.win-title { margin: 0; font: 800 clamp(56px, 12vw, 128px)/.95 var(--display); color: var(--good); text-shadow: 0 6px 0 #0d3c10, 0 0 40px rgba(63,208,74,.45); animation: winpop .7s cubic-bezier(.2,1.6,.4,1); }
-.win-sub { font-size: 20px; color: var(--text); margin: 14px 0 24px; }
-@keyframes winpop { from { transform: scale(.2) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.win-overlay { background: rgba(0,0,0,.84); overflow: hidden; }
+.win-inner { text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
+.win-title { margin: 0; font: 800 clamp(56px, 12vw, 128px)/.95 var(--display); color: var(--good); text-shadow: 0 6px 0 rgba(0,0,0,.65), 0 0 40px color-mix(in srgb, var(--good) 45%, transparent); animation: winStamp .45s .95s cubic-bezier(.3,1.4,.5,1) both; }
+.win-sub { font-size: 20px; color: var(--text); margin: 14px 0 24px; animation: winUp .45s 1.5s ease-out both; }
+.win-actions { animation: winUp .45s 1.7s ease-out both; }
+@keyframes winStamp { from { opacity: 0; transform: scale(2.3); } to { opacity: 1; transform: none; } }
+@keyframes winUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }

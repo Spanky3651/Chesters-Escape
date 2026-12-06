@@ -1431,15 +1431,28 @@
     });
   }
 
+  // The finish medal: two ribbon strips in the theme's accent and blue, the metal from the place (gold, silver,
+  // bronze, plain after 3rd), the place number in the theme's display font.
+  function winMedalSvg(place) {
+    var metal = place === 1 ? ['#fff8d8', 'var(--gold)', 'color-mix(in srgb, var(--gold) 45%, #000)'] : place === 2 ? ['#ffffff', '#cfd6dc', '#6f7a84'] : place === 3 ? ['#ffe2c4', '#d9894a', '#7a3f14'] : ['#55604f', '#2f382b', '#161b14'];
+    var big = place <= 9, label = place <= 3 ? String(place) : ordinal(place);
+    return '<svg viewBox="0 0 200 230"><path d="M58 0 H96 L118 96 H80 Z" fill="var(--accent)"/><path d="M104 0 H142 L120 96 H82 Z" fill="var(--bad)"/>' +
+      '<defs><radialGradient id="winMetal" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="' + metal[0] + '"/><stop offset=".45" stop-color="' + metal[1] + '"/><stop offset="1" stop-color="' + metal[2] + '"/></radialGradient></defs>' +
+      '<circle cx="100" cy="150" r="72" fill="url(#winMetal)" stroke="rgba(0,0,0,.45)" stroke-width="6"/><circle cx="100" cy="150" r="56" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>' +
+      '<text x="100" y="' + (place <= 3 ? 178 : 166) + '" text-anchor="middle" style="font:800 ' + (place <= 3 ? 84 : big ? 52 : 42) + 'px var(--display);fill:' + (place <= 3 ? '#2a1a00' : '#fff') + '">' + label + '</text></svg>';
+  }
   function showWin(p, place) {
     return new Promise(function (resolve) {
       var t = theme(), ov = $('winOverlay');
       $('winTitle').textContent = t.words.escaped;
       $('winSub').textContent = p.name + ' made it to the ' + t.goal + ' and finished ' + ordinal(place) + '.';
-      var md = $('winMedal'); md.className = 'win-medal ' + (place <= 3 ? 'p' + place : 'pn'); md.textContent = place <= 3 ? ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'][place - 1] : ordinal(place);
+      $('winMedal').innerHTML = winMedalSvg(place);
+      $('winMedal').parentNode.className = 'win-stage ' + (place <= 3 ? 'p' + place : 'pn');
+      $('winPeek').innerHTML = '<svg viewBox="-40 -48 80 84">' + R.hero(0, 0, 1, t) + '</svg>';
       $('winShare').onclick = function () { var ev = st().events.filter(function (x) { return x.t === 'escaped' && x.pid === p.id; }).pop(); if (ev) openShare(ev); };
-      var conf = $('confetti'), html = '', cols = ['#3fd04a', '#f2a33a', '#a78bfa', '#ffffff', '#ff6b5a', '#4cc9f0'];
-      for (var i = 0; i < 90; i++) html += '<i style="left:' + (Math.random() * 100) + '%;background:' + cols[i % cols.length] + ';animation-duration:' + (2.2 + Math.random() * 2.2) + 's;animation-delay:' + (Math.random() * .8) + 's"></i>';
+      // Confetti in the theme's own colors, falling once the medal lands.
+      var conf = $('confetti'), html = '', cols = ['var(--accent)', 'var(--gold)', 'var(--good)', 'var(--bad)', 'var(--text)'];
+      for (var i = 0; i < 80; i++) html += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;background:' + cols[i % cols.length] + ';--dx:' + (Math.random() * 160 - 80).toFixed(0) + 'px;--r:' + (Math.random() * 720).toFixed(0) + 'deg;animation-duration:' + (2.4 + Math.random() * 2).toFixed(2) + 's;animation-delay:' + (.6 + Math.random() * 1.4).toFixed(2) + 's"></i>';
       conf.innerHTML = html; ov.hidden = false; sfx.win();
       var ok = $('winOk'); ok.focus();
       ok.onclick = function () { ov.hidden = true; conf.innerHTML = ''; resolve(); };

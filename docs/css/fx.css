@@ -130,13 +130,34 @@
 .card-overlay.ready[data-cls="task"] .cfront, .card-overlay.ready[data-cls="fate"] .cfront { animation: cardGlow 1.6s .7s ease-in-out 2; }
 @keyframes cardGlow { 50% { box-shadow: 0 0 0 4px var(--cc), 0 0 60px var(--cc); } }
 
-/* ---- escape: medal stamp ---- */
-.win-medal { width: 128px; height: 128px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; font: 800 64px/1 var(--ui);
-  background: radial-gradient(circle at 35% 30%, #fff8d0, #ffd34d 40%, #b8860b); color: #3a2600; box-shadow: 0 0 0 6px rgba(0,0,0,.5), 0 0 60px rgba(255,211,77,.6);
-  animation: stamp .55s .5s cubic-bezier(.2,1.6,.4,1) both; }
-.win-medal.p2 { background: radial-gradient(circle at 35% 30%, #fff, #cfd6dc 40%, #7f8a93); box-shadow: 0 0 0 6px rgba(0,0,0,.5), 0 0 50px rgba(220,230,240,.5); }
-.win-medal.p3 { background: radial-gradient(circle at 35% 30%, #ffe2c4, #d9894a 40%, #8a4a1a); box-shadow: 0 0 0 6px rgba(0,0,0,.5), 0 0 50px rgba(217,137,74,.5); }
-.win-medal.pn { background: radial-gradient(circle at 35% 30%, #4a5a44, #2a3326); color: #fff; font-size: 40px; }
+/* ---- escape: sunburst medal (every color from the theme, the medal's metal from the place) ----
+   Rays spin up behind a medal that drops in, a ring in the theme accent goes out on impact, the hero peeks out
+   and waves, the title stamps down, then the line and buttons. Confetti falls in the theme colors (showWin). */
+.win-stage { position: relative; width: 200px; height: 230px; margin-bottom: 6px; --mc: var(--gold); }
+.win-stage.p2 { --mc: #cfd6dc; } .win-stage.p3 { --mc: #d9894a; } .win-stage.pn { --mc: var(--muted); }
+.win-rays { position: absolute; left: 50%; top: 150px; width: 1300px; height: 1300px; margin: -650px 0 0 -650px; border-radius: 50%; pointer-events: none;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--mc) 26%, transparent) 0 9deg, transparent 9deg 20deg);
+  -webkit-mask: radial-gradient(closest-side, #000 15%, transparent 75%); mask: radial-gradient(closest-side, #000 15%, transparent 75%);
+  animation: winRaysIn .9s ease-out both, winRaysSpin 30s linear infinite; }
+@keyframes winRaysIn { from { opacity: 0; scale: .2; } to { opacity: 1; scale: 1; } }
+@keyframes winRaysSpin { to { rotate: 360deg; } }
+.win-medal { position: absolute; inset: 0; animation: winDrop .8s .25s cubic-bezier(.3,1.5,.5,1) both; }
+.win-medal svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@keyframes winDrop { 0% { opacity: 0; transform: translateY(-560px) rotate(-25deg); } 60% { opacity: 1; } 100% { transform: none; } }
+.win-ring { position: absolute; left: 50%; top: 150px; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; border: 6px solid var(--accent); opacity: 0; animation: winRing .75s .72s ease-out both; }
+@keyframes winRing { 0% { opacity: 0; transform: scale(.8); } 15% { opacity: 1; } 100% { opacity: 0; transform: scale(3.2); } }
+.win-peek { position: absolute; width: 130px; height: 140px; left: -120px; top: 96px; transform-origin: 50% 100%; animation: winPeek .6s 1.25s cubic-bezier(.2,1.5,.4,1) both, winWave .5s 1.9s ease-in-out 4 alternate; }
+.win-peek svg { width: 100%; height: 100%; overflow: visible; }
+@keyframes winPeek { from { opacity: 0; transform: translateX(90px) scale(.3); } to { opacity: 1; transform: none; } }
+@keyframes winWave { to { transform: rotate(-9deg); } }
+.win-overlay .confetti i { top: -30px; animation-name: winFall; }
+@keyframes winFall { to { transform: translate(var(--dx, 0), 110vh) rotate(var(--r, 720deg)); } }
+@media (max-width: 560px) {
+  .win-stage { width: 150px; height: 172px; }
+  .win-rays { top: 112px; }
+  .win-ring { top: 112px; width: 112px; height: 112px; margin: -56px 0 0 -56px; }
+  .win-peek { width: 96px; height: 104px; left: -86px; top: 72px; }
+}
 .win-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
 /* ---- score reveal ---- */
@@ -231,7 +252,7 @@
 .launch-sub { display: inline-block; font: 700 20px var(--ui); color: #fff; margin-top: 4px; padding: 6px 16px; border-radius: 999px; background: rgba(0,0,0,.78); }
 
 @media (prefers-reduced-motion: reduce) {
-  .board-svg .fx-pop, .board-svg .fx-cover-in, .launch-n, .sc-grade.go, .score-card, .card3d, .win-medal { animation: none !important; transition: none !important; }
+  .board-svg .fx-pop, .board-svg .fx-cover-in, .launch-n, .sc-grade.go, .score-card, .card3d, .win-medal, .win-rays, .win-ring, .win-peek, .win-title, .win-sub, .win-actions { animation: none !important; transition: none !important; }
   .board-svg .crown { animation: none; }
 }
 
