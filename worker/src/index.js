@@ -1210,6 +1210,7 @@ export class Game extends DurableObject {
     this.useClan(user);
     const s = this.game(); const pid = this.pidFor(user);
     await this.catchUp();
+    this.finishStart();   // so a finish on the first action after a deploy or a new game is still pushed
     if (!this.canUse(user)) return { error: 'This game is invite-only right now.', code: 'no-access' };
     const hostOnly = ['advance', 'approve', 'reject', 'setpos', 'card', 'unpause', 'giveWeekly', 'resetPlayer', 'removePlayer', 'clearPlayers', 'signups', 'clearRoute', 'settings', 'theme', 'newGame', 'clearGame', 'schedule', 'startNow', 'setEnd', 'endNow', 'accessMode', 'letIn', 'dismiss', 'removeAccess', 'discordPosts', 'discordTest', 'undo', 'hallRemove', 'hostPlays', 'invisible', 'hide', 'hallPics', 'approveJoin', 'declineJoin', 'clearSignins'];
     if (hostOnly.includes(action) && !user.isHost) return { error: 'Only the host can do that.', status: 403 };
@@ -1336,7 +1337,7 @@ export class Game extends DurableObject {
         case 'settings': {
           // AccSaber mode is locked in once the game starts: the rules can't switch mid-game.
           if (a.patch && 'accsaber' in a.patch && s.status === 'running' && !!a.patch.accsaber !== !!s.settings.accsaber) return { error: "AccSaber mode can't change while the game is running. Set it before the start or for the next game." };
-          const allowed = ['exactFinish', 'oneFinishPerDay', 'oneRollPerDay', 'cutoffHour', 'cutoffMinute', 'timeZone', 'remindHour', 'accsaber', 'missionPush'];
+          const allowed = ['exactFinish', 'oneFinishPerDay', 'oneRollPerDay', 'cutoffHour', 'cutoffMinute', 'timeZone', 'remindHour', 'accsaber', 'missionPush', 'finishPush'];
           for (const k of Object.keys(a.patch || {})) if (allowed.includes(k)) s.settings[k] = a.patch[k];
           // AccSaber mode follows AccSaber's day: it turns over at their daily reset, 4:00 AM UTC.
           if (a.patch && 'accsaber' in a.patch) {
@@ -1489,6 +1490,7 @@ export class Game extends DurableObject {
     if (snap && this.state === s && s.seq === snap.pre) s.seq++;
     else if (snap && this.state !== s && !(this.state.seq > s.seq)) this.state.seq = (s.seq || 0) + 1;
     await this.discordFeed();
+    await this.finishPushes(user && user.isHost ? String(user.id) : null);   // a host who moved someone out already knows
     if (wasRunning && this.state.status === 'finished' && action !== 'endNow') { this.recordHall(); await this.announceEnd(); }
     if (snap) await this.pushUndo(snap, user);
     await this.save();
@@ -1708,6 +1710,30 @@ export class Game extends DurableObject {
     const hostIds = hosts(this.env, this.clan());
     return this.pushTo((this.meta.push || []).filter((x) => (only ? only(x) : hostIds.includes(x.uid))), { ...msg, url: this.page('#host', 'push') });
   }
+  // Hosts hear about every finish: "P1 escaped!" (Taco games "P1 made it!"), "1st place on day 8 in <game>."
+  // Host switch: settings.finishPush, on unless set to false. It keeps its own place in the event log, so it
+  // never waits on the Discord feed; a new game, a first run or an undo that took events back starts again
+  // from the newest event, so nothing from before is pushed. A host who finishes isn't told about their own,
+  // and a host whose own action finished someone (a move in Host tools) isn't told either; the other hosts are.
+  finishStart() {
+    const s = this.state, m = this.meta, last = s.events.length ? s.events[s.events.length - 1].id : 0;
+    if (!m.finPush || m.finPush.game !== s.id) { m.finPush = { game: s.id, ev: last }; this.dirty = true; }
+  }
+  async finishPushes(skip) {
+    const s = this.state, m = this.meta, last = s.events.length ? s.events[s.events.length - 1].id : 0;
+    if (!m.finPush || m.finPush.game !== s.id || last < m.finPush.ev) { m.finPush = { game: s.id, ev: last }; this.dirty = true; return; }
+    if (last === m.finPush.ev) return;
+    const fresh = s.events.filter((e) => e.id > m.finPush.ev && e.t === 'escaped');
+    m.finPush.ev = last; this.dirty = true;
+    if (s.settings.finishPush === false || !fresh.length) return;
+    const taco = (C.themes[s.themeId] || {}).hero === 'taco', hostIds = hosts(this.env, this.clan());
+    for (const e of fresh) {
+      const p = s.players[e.pid]; if (!p) continue;
+      const own = /^d\d+$/.test(e.pid) ? e.pid.slice(1) : null;
+      const subs = (m.push || []).filter((x) => hostIds.includes(x.uid) && x.uid !== own && x.uid !== skip);
+      await this.pushTo(subs, { title: (p.name || 'Someone') + (taco ? ' made it!' : ' escaped!'), body: ordinal(e.place) + ' place on day ' + e.day + ' in ' + s.title + '.', tag: 'finish-' + e.pid });
+    }
+  }
   async pushTo(subs, msg) {
     const keys = this.pushKeys();
     if (!keys || !subs.length) return { sent: 0, failed: 0 };
@@ -1736,7 +1762,8 @@ export class Game extends DurableObject {
     }
     const mission = 'tell you when your daily mission unlocks your roll';
     if (user.isHost) {
-      const host = acc ? 'This device will hear when someone signs up, asks to join or is waiting to get in.' : 'This device will hear when someone signs up, is waiting to get in or has a run to approve.';
+      const fin = s.settings.finishPush !== false ? ((C.themes[s.themeId] || {}).hero === 'taco' ? 'finishes' : 'escapes') : '';
+      const host = acc ? 'This device will hear when someone signs up, asks to join' + (fin ? ', is waiting to get in or ' + fin + '.' : ' or is waiting to get in.') : 'This device will hear when someone signs up, is waiting to get in' + (fin ? ', has a run to approve or ' + fin + '.' : ' or has a run to approve.');
       return host + (mp && s.players[this.pidFor(user)] ? ' It will also ' + mission + '.' : '');
     }
     if (mp) return 'This device will ' + mission + (at ? ', and nudge you at ' + at + ' if your roll is still waiting.' : '.');
@@ -2214,6 +2241,7 @@ export class Game extends DurableObject {
       this.meta.busyOff = boff + Math.min(checked, turn.length);
     }
     await this.discordFeed();
+    await this.finishPushes();
     await this.save();
   }
 }

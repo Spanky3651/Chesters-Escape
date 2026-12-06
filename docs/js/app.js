@@ -3264,6 +3264,7 @@
     T.alerts += '<section class="hsec"><h3>' + (E.isAcc(s) ? 'Player notifications' : 'Roll reminders') + (over ? ' <span class="why">for the next game</span>' : '') + '</h3><label class="start-field"><span>Push reminder for players who turn on notifications</span><select id="remindSel"><option value=""' + (E.remindHour(s) == null ? ' selected' : '') + '>Off</option>' +
       [17, 18, 19, 20, 21, 22].map(function (h) { return '<option value="' + h + '"' + (E.remindHour(s) === h ? ' selected' : '') + '>' + hourLabel(h) + ' in each player\'s own time</option>'; }).join('') + '</select></label>' +
       (E.isAcc(s) ? '<label class="check"><input type="checkbox" id="missionPushBox"' + (missionPush(s) ? ' checked' : '') + '> <span><b>Mission pushes.</b> Tell players when the game finds their daily mission, a weekly bonus roll or a lifeline back. Only players with notifications on get them.</span></label>' : '') + '</section>';
+    T.alerts += '<section class="hsec"><h3>Host notifications' + (over ? ' <span class="why">for the next game</span>' : '') + '</h3><label class="check"><input type="checkbox" id="finishPushBox"' + (s.settings.finishPush !== false ? ' checked' : '') + '> <span><b>Finish pushes.</b> Tell the hosts when a player ' + (theme().hero === 'taco' ? 'finishes' : 'escapes') + ', with their place. Hosts get them on devices with notifications on for this game.</span></label></section>';
     T.alerts += '<section class="hsec"><h3>Notifications on this device</h3><div id="pushBox" class="push-box" data-kind="host"><p>Checking this device.</p></div></section>';
 
     var html = '<div class="htabs" role="tablist">' + HOST_TABS.map(function (t) {
@@ -3441,6 +3442,8 @@
   // One switch per device. Hosts hear about sign-ins and runs to approve; players (hosts too,
   // if they play) get the evening reminder when a roll or map is still waiting.
   // AccSaber games push players when the game finds their daily mission (host switch, on unless turned off).
+  // The end of the host's "you'll get a notification when..." line: finishes too unless the host turned finish pushes off.
+  function hostPushTail() { var s = st(); return !s || !s.settings || s.settings.finishPush === false ? 'is waiting to get in or asks you to approve a run' : 'is waiting to get in, asks you to approve a run or ' + (theme().hero === 'taco' ? 'finishes' : 'escapes'); }
   function missionPush(s) { return !!s && E.isAcc(s) && s.settings.missionPush !== false; }
   // Something for a player to turn notifications on for: roll reminders or mission pushes.
   function pushOffer(s) { return E.remindHour(s) != null || missionPush(s); }
@@ -3465,8 +3468,8 @@
       var rb = $('remBtn'); if (rb) { rb.classList.toggle('on', !!on); rb.title = word + (on ? ' are on' : ''); }
       set(function (k) {
         if (k === 'host') return on
-          ? '<p class="push-on">On for this device. You\'ll get a notification when someone signs up, is waiting to get in or asks you to approve a run. It covers every clan you host.</p><div class="row"><button type="button" class="btn small" data-push="test">Send a test</button><button type="button" class="btn small ghost" data-push="off">Turn off</button></div>'
-          : '<p>Get a notification on this device when someone signs up, is waiting to get in or asks you to approve a run, even with the game closed.</p><div class="row"><button type="button" class="btn small" data-push="on">Turn on notifications</button></div>';
+          ? '<p class="push-on">On for this device. You\'ll get a notification when someone signs up, ' + hostPushTail() + '. It covers every clan you host.</p><div class="row"><button type="button" class="btn small" data-push="test">Send a test</button><button type="button" class="btn small ghost" data-push="off">Turn off</button></div>'
+          : '<p>Get a notification on this device when someone signs up, ' + hostPushTail() + ', even with the game closed.</p><div class="row"><button type="button" class="btn small" data-push="on">Turn on notifications</button></div>';
         var bell = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a6 6 0 0 0-6 6v3.4L4.3 15a1 1 0 0 0 .9 1.5h13.6a1 1 0 0 0 .9-1.5L18 11.9V8.5a6 6 0 0 0-6-6Z"/><path d="M9.5 18.5a2.5 2.5 0 0 0 5 0"/></svg>';
         return '<div class="rem' + (on ? ' on' : '') + '"><span class="rem-bell">' + bell + '</span>' +
           '<span class="rem-txt"><b>' + word + '</b><span>' + (pushOffer(gs) ? pTxt(on) : 'The host has turned off reminders for this game.') + '</span>' +
@@ -3765,6 +3768,7 @@
       if (t.name === 'acmode') {
         if (!confirm(t.value === 'open' ? 'Let anyone who signs in with Discord play?' : 'Go back to invite-only? Only people you let in can play.')) { renderHost(); return; }
         store.act('accessMode', { mode: t.value }).then(function () { track('host-access-' + t.value); toast(t.value === 'open' ? 'Anyone who signs in can play now.' : 'Invite-only again.', 'good'); }, fail); return; }
+      if (t.id === 'finishPushBox') { var fpOn = t.checked; store.act('settings', { patch: { finishPush: fpOn } }).then(function () { track('host-finish-push-' + (fpOn ? 'on' : 'off')); toast(fpOn ? 'Finish pushes are on.' : 'Finish pushes are off.', 'good'); }, function (e) { t.checked = !fpOn; fail(e); }); return; }
       if (t.id === 'missionPushBox') { var mpOn = t.checked; store.act('settings', { patch: { missionPush: mpOn } }).then(function () { track('host-mission-push-' + (mpOn ? 'on' : 'off')); toast(mpOn ? 'Mission pushes are on.' : 'Mission pushes are off.', 'good'); }, function (e) { t.checked = !mpOn; fail(e); }); return; }
       if (t.id === 'remindSel') { store.act('settings', { patch: { remindHour: t.value === '' ? null : Number(t.value) } }).then(function () { track('host-reminder-' + (t.value || 'off')); toast(t.value === '' ? 'Roll reminders are off.' : 'Roll reminders go out at ' + hourLabel(t.value) + '.', 'good'); }, fail); return; }
       if (t.id === 'themeSel') { store.act('theme', { theme: t.value }).then(function () { track('host-theme-' + t.value); renderBoard(true); }, fail); }

@@ -35,6 +35,7 @@
     timeZone: 'America/New_York',
     remindHour: 19,          // roll reminders for players who turned them on (null = off)
     missionPush: true,       // AccSaber mode: push a player when the game finds their daily mission, weekly bonus or lifeline back
+    finishPush: true,        // push the hosts when a player finishes, with their place
     accsaber: false          // AccSaber mode: no maps, a daily AccSaber mission earns the day's roll
   };
 
@@ -1084,7 +1085,7 @@
       case 'signups': return a.closed ? 'Closed sign-ups' : 'Opened sign-ups';
       case 'hide': return a.on ? (a.until ? 'Set the reveal time' : 'Hid the board') : 'Revealed the board';
       case 'clearRoute': return 'Cleared ' + nm + '’s route';
-      case 'settings': return a.patch && 'remindHour' in a.patch ? 'Changed roll reminders' : a.patch && 'missionPush' in a.patch ? 'Changed mission pushes' : 'Changed the rules';
+      case 'settings': return a.patch && 'remindHour' in a.patch ? 'Changed roll reminders' : a.patch && 'missionPush' in a.patch ? 'Changed mission pushes' : a.patch && 'finishPush' in a.patch ? 'Changed finish pushes' : 'Changed the rules';
       case 'theme': return 'Changed the theme';
       case 'newGame': return a.signup ? 'Moved the game to another board' : 'Started a new game';
       case 'schedule': return a.startsAt == null ? 'Canceled the countdown' : 'Changed the start time';

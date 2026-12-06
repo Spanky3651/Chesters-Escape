@@ -856,6 +856,80 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert(g.state.settings.missionPush === false && !sent.length, 'host switch off: ' + JSON.stringify(sent));
   ok('mission pushes: daily, weekly, lifeline back, skips, queue and host switch');
 }
+// Finish pushes: the hosts hear about every finish with the place (not a host about their own), nothing from
+// before the first run, and the host switch turns them off.
+{
+  ACC = { daily: { bl1: 10, bl2: 5 }, weekly: { bl1: 3, bl2: 2 } };
+  clock = Date.UTC(2026, 11, 1, 3);
+  const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
+  await g.accRefresh({ force: true });
+  clock = Date.UTC(2026, 11, 1, 4); E.startGame(g.state, clock); g.meta.nextCutoff = E.nextCutoff(g.state.settings, clock + 1000);
+  g.env.HOSTS = '1,9';
+  g.meta.push = [{ uid: '1', endpoint: 'e1' }, { uid: '9', endpoint: 'e9' }, { uid: '2', endpoint: 'e2' }];
+  const sent = []; g.pushTo = async (subs, msg) => { sent.push({ to: subs.map((x) => x.uid).join(), ...msg }); return { sent: subs.length, failed: 0 }; };
+  const old = g.state.events.length ? g.state.events[g.state.events.length - 1].id : 0;
+  g.state.events.push({ id: old + 1, t: 'escaped', pid: 'd2', place: 1, day: 1 });   // a finish from before this ran
+  await g.finishPushes();
+  assert(!sent.length && g.meta.finPush.ev === old + 1, 'first run starts from the newest event: ' + JSON.stringify(sent));
+  g.state.events.pop(); g.meta.finPush.ev = old;
+  const p1 = g.state.players.d1; p1.pos = E.exitIndex(g.state, p1) - 1;
+  clock += 3600e3; E.roll(g.state, 'd1', { lifeline: true, forced: 1 });
+  assert(p1.finished, 'host player finished');
+  await g.finishPushes();
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['9', 'P1 escaped!', '1st place on day 1 in ' + g.state.title + '.']], 'other host told, not the finisher: ' + JSON.stringify(sent));
+  sent.length = 0; await g.finishPushes();
+  assert(!sent.length, 'each finish once');
+  let last0 = g.state.events[g.state.events.length - 1].id;
+  g.state.events.push({ id: last0 + 1, t: 'escaped', pid: 'd2', place: 2, day: 2 });
+  await g.finishPushes('9');   // host 9 moved P2 out in Host tools: only the other host hears
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['1', 'P2 escaped!', '2nd place on day 2 in ' + g.state.title + '.']], 'acting host skipped: ' + JSON.stringify(sent));
+  sent.length = 0;
+  await g.act({ id: 'h', name: 'H', isHost: true }, 'settings', { patch: { finishPush: false } });
+  const last = g.state.events[g.state.events.length - 1].id;
+  g.state.events.push({ id: last + 1, t: 'escaped', pid: 'd2', place: 3, day: 3 });
+  await g.finishPushes();
+  assert(g.state.settings.finishPush === false && !sent.length, 'host switch off: ' + JSON.stringify(sent));
+  assert(/or is waiting to get in\.$/.test(g.pushTestBody({ id: '9', isHost: true }, null)), 'host test push without finishes');
+  g.state.settings.finishPush = true;
+  assert(/is waiting to get in or escapes\.$/.test(g.pushTestBody({ id: '9', isHost: true }, null)), 'host test push names escapes: ' + g.pushTestBody({ id: '9', isHost: true }, null));
+  // a Taco game says "made it"; a new game (new id) starts again without pushing what came before
+  g.state.themeId = 'taco-christmas';
+  last0 = g.state.events[g.state.events.length - 1].id;
+  g.state.events.push({ id: last0 + 1, t: 'escaped', pid: 'd2', place: 2, day: 3 });
+  await g.finishPushes();
+  assert(sent.length === 1 && sent[0].title === 'P2 made it!', 'taco wording: ' + JSON.stringify(sent));
+  assert(/or finishes\.$/.test(g.pushTestBody({ id: '9', isHost: true }, null)), 'taco host test push says finishes');
+  sent.length = 0; g.state.id = 'next-game';
+  g.state.events.push({ id: last0 + 2, t: 'escaped', pid: 'd2', place: 2, day: 3 });
+  await g.finishPushes();
+  assert(!sent.length && g.meta.finPush.game === 'next-game', 'new game starts fresh: ' + JSON.stringify(sent));
+  ok('finish pushes: hosts told with the place, not their own, once, the host switch, wording and a new game');
+}
+// Finish pushes through act(): the first action after a deploy that finishes someone still pushes; a host move
+// that takes a player out tells the other hosts but not the host who moved them.
+{
+  ACC = { daily: { bl1: 10, bl2: 5 }, weekly: { bl1: 3, bl2: 2 } };
+  clock = Date.UTC(2026, 11, 1, 3);
+  const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
+  await g.accRefresh({ force: true });
+  clock = Date.UTC(2026, 11, 1, 4); E.startGame(g.state, clock); g.meta.nextCutoff = E.nextCutoff(g.state.settings, clock + 1000);
+  g.env.HOSTS = '7,9';
+  g.meta.push = [{ uid: '7', endpoint: 'e7' }, { uid: '9', endpoint: 'e9' }, { uid: '1', endpoint: 'e1' }];
+  const sent = []; g.pushTo = async (subs, msg) => { sent.push({ to: subs.map((x) => x.uid).join(), ...msg }); return { sent: subs.length, failed: 0 }; };
+  const p1 = g.state.players.d1; p1.pos = E.exitIndex(g.state, p1) - 1;
+  clock += 3600e3; ACC.daily.bl1 += 1; g.accAt = 0;
+  const rnd = Math.random; Math.random = () => 0;   // the d4 rolls a 1
+  try { await g.act(U('1'), 'roll', { lifeline: true }); } finally { Math.random = rnd; }
+  assert(p1.finished, 'P1 rolled out');
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title]), [['7,9', 'P1 escaped!']], 'first action after a deploy still pushes: ' + JSON.stringify(sent));
+  sent.length = 0;
+  const p2 = g.state.players.d2;
+  g.state.settings.oneFinishPerDay = false;
+  await g.act({ id: '9', name: 'H9', isHost: true }, 'setpos', { pid: 'd2', pos: E.exitIndex(g.state, p2), apply: true });
+  assert(p2.finished, 'P2 moved out by the host');
+  assert.deepStrictEqual(sent.map((m) => [m.to, m.title, m.body]), [['7', 'P2 escaped!', '2nd place on day 1 in ' + g.state.title + '.']], 'acting host skipped: ' + JSON.stringify(sent));
+  ok('finish pushes through act: first action after a deploy and a host move');
+}
 // Rolls in AccSaber games: a lifeline roll whose own check finds today's daily rolls as the daily and keeps the
 // lifeline; a roll the page meant as the day's roll (noWeekly) is refused, not paid with the saved weekly bonus,
 // once the day has turned over.
