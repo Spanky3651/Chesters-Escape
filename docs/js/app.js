@@ -62,8 +62,9 @@
   // The game's name: a designer board's own name wins over the theme title (C.gameTitle).
   function gameName() { var s = st(); return (s && s.title) || C.gameTitle(s.themeId, s.board) || theme().title; }
   // Finishing words: Chester games are an escape; Taco games are a trip, so players "make it" instead.
-  function fw() {
-    var taco = theme().hero === 'taco';
+  // Pass a theme id for another game's words (the Hall of fame's past games); without one it's this game's.
+  function fw(themeId) {
+    var taco = ((themeId && C.themes[themeId]) || theme()).hero === 'taco';
     return taco ? { join: 'Join the game', starts: 'The game starts in', verb: 'finish', Did: 'Made it', did: 'made it', Col: 'Finishes', doing: 'making it' }
       : { join: 'Join the escape', starts: 'The escape starts in', verb: 'escape', Did: 'Escaped', did: 'escaped', Col: 'Escapes', doing: 'escaping' };
   }
@@ -1320,6 +1321,8 @@
       res.events.forEach(function (e) { if (e.pid !== pp.id) return; if (e.t === 'card') track('card-' + e.card); if (e.t === 'escaped') track('escaped'); if (e.t === 'warp' || e.t === 'start') track('space-' + e.t); });
       // keep the token where it was until the animation walks it
       var o = {}; o[pp.id] = posXY(pp, startPos); placeTokens(o);
+      // The last roll's number stays shown after its animation (forwards), so clear it before the die tumbles.
+      var bu0 = $('burst'); bu0.classList.remove('go'); bu0.textContent = '';
       var stage = $('rollStage'); stage.hidden = false; void stage.offsetWidth; stage.classList.add('on');
       stageDie = stageDie || new window.CGDice.Die($('stageDie'));
       var ticks = 0;
@@ -1747,8 +1750,10 @@
     if (ids.length > had.length) { seenBase(k, false); shareSeen(k); }
     var fresh = list.filter(function (b) { return had.indexOf(b.id) < 0; });
     if (!fresh.length) return;
-    var b = fresh[fresh.length - 1];
-    setTimeout(function () { sfx.good(); toast('\uD83C\uDFC5 New badge: ' + b.icon + ' ' + b.name + '. ' + b.desc + '.', 'badge-toast'); track('badge-' + b.id); }, 400);
+    // Two badges earned at once (First Out and Risk Taker on one roll) each get their toast, one after the other.
+    fresh.forEach(function (b, i) {
+      setTimeout(function () { sfx.good(); toast('\uD83C\uDFC5 New badge: ' + b.icon + ' ' + b.name + '. ' + b.desc + '.', 'badge-toast'); track('badge-' + b.id); }, 400 + i * 4000);
+    });
   }
 
   // Every badge with what it's for. Earned ones (for this player) light up; the rest show how to get them.
@@ -1847,7 +1852,8 @@
     var ava = function (t, cls) { return t.avatar ? '<img class="' + cls + '" src="' + esc(R.pic(t.avatar)) + '" alt="" onerror="this.outerHTML=\'<span class=&quot;' + cls + '&quot;>' + esc(R.initials(t.name)) + '</span>\'">' : '<span class="' + cls + '">' + esc(R.initials(t.name)) + '</span>'; };
     var when = function (ts) { return ts ? new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
     var rm = function (g) { return store.isHost ? '<button type="button" class="btn small link hf-rm" data-hallrm="' + esc(g.id) + '">Remove</button>' : ''; };
-    var did = function (t) { return t.escaped ? fw().Did + ' day ' + t.day : t.left + ' to go'; };
+    // Each game in the hall keeps its own finish words (its saved theme), not the current game's.
+    var did = function (t, g) { return t.escaped ? fw(g.themeId).Did + ' day ' + t.day : t.left + ' to go'; };
     // The newest game in the spotlight: its top 3 in laurels, the winner in the middle, confetti behind.
     var spot = function (g) {
       var seed = 7, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }, bits = '';
@@ -1862,7 +1868,7 @@
       var card = function (t, i) {
         var pl = Math.min(2, Math.max(0, (t.place || i + 1) - 1));   // tied players share a place
         return '<div class="hf-tc hf-c' + (i + 1) + '" style="--m:' + MC[pl] + '"><div class="hf-lw">' + laurel(i ? MC[pl] : '#8cc152') + (i ? '' : crown) + ava(t, 'hf-sa') + '</div>' +
-          '<span class="hf-pl">' + ORD[pl] + '</span><b>' + esc(t.name) + '</b><span class="hf-dy">' + esc(did(t)) + '</span></div>';
+          '<span class="hf-pl">' + ORD[pl] + '</span><b>' + esc(t.name) + '</b><span class="hf-dy">' + esc(did(t, g)) + '</span></div>';
       };
       var top = g.top || [], order = [1, 0, 2].filter(function (i) { return top[i]; });
       var out = (g.all || []).filter(function (r) { return r.escaped; }).length;
@@ -1870,12 +1876,12 @@
         '<div class="hf-kick">' + esc(g.title) + ' · ' + esc(when(g.endedAt)) + rm(g) + '</div>' +
         '<div class="hf-trio">' + order.map(function (i) { return card(top[i], i); }).join('') + '</div>' +
       (top.length > 3 ? '<div class="hf-also">Also on the podium: ' + top.slice(3).map(function (t) { return '<b>' + esc(t.name) + '</b> (' + ordinal(t.place) + ')'; }).join(', ') + '</div>' : '') +
-        '<div class="hf-stats"><span><b>' + g.days + '</b>day' + (g.days === 1 ? '' : 's') + '</span><span><b>' + g.players + '</b>player' + (g.players === 1 ? '' : 's') + '</span><span><b>' + out + '</b>' + fw().did + '</span></div></div>';
+        '<div class="hf-stats"><span><b>' + g.days + '</b>day' + (g.days === 1 ? '' : 's') + '</span><span><b>' + g.players + '</b>player' + (g.players === 1 ? '' : 's') + '</span><span><b>' + out + '</b>' + fw(g.themeId).did + '</span></div></div>';
     };
     // Older games keep the small card until they get their own look.
     var older = function (g) {
       return '<div class="hf-game"><div class="hf-gh"><b>' + esc(g.title) + '</b><span>' + esc(when(g.endedAt)) + ' · ' + g.days + ' day' + (g.days === 1 ? '' : 's') + ' · ' + g.players + ' player' + (g.players === 1 ? '' : 's') + rm(g) + '</span></div>' +
-        '<ol class="hf-pod">' + g.top.map(function (t, i) { var pl = Math.min(2, Math.max(0, (t.place || i + 1) - 1)); return '<li class="p' + (pl + 1) + '"><span class="hf-m">' + medal[pl] + '</span>' + ava(t, 'hf-ava') + '<b>' + esc(t.name) + '</b><span>' + esc(did(t)) + '</span></li>'; }).join('') + '</ol></div>';
+        '<ol class="hf-pod">' + g.top.map(function (t, i) { var pl = Math.min(2, Math.max(0, (t.place || i + 1) - 1)); return '<li class="p' + (pl + 1) + '"><span class="hf-m">' + medal[pl] + '</span>' + ava(t, 'hf-ava') + '<b>' + esc(t.name) + '</b><span>' + esc(did(t, g)) + '</span></li>'; }).join('') + '</ol></div>';
     };
     var html = !hall.length ? '<p class="lede">No game has finished yet. The first winner goes up here.</p>' :
       spot(hall[0]) + (hall.length > 1 ? '<h3 class="hw-h">Earlier games</h3><div class="hf-games">' + hall.slice(1).map(older).join('') + '</div>' : '') +
