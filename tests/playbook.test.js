@@ -177,6 +177,12 @@ for (const id of chesterThemes) {
   need(stacks > 0 && stacks === lines, 'app.js renderTurn', 'an AccSaber button stack has no last-read line (' + lines + ' of ' + stacks + ')');
   need(/function tickCountdowns\(\) \{[\s\S]{0,600}\[data-accread\]/.test(app), 'app.js tickCountdowns', 'the last-read line is not kept current');
   need(/function lifelineCheckHtml[\s\S]{0,600}accReadHtml\(\)/.test(app), 'app.js lifelineCheckHtml', 'the small Check missions button has no last-read line');
+  // A check that finds nothing leaves the "Not on AccSaber yet" note in the panel (the toast alone was gone in 4 s and
+  // players kept asking), and the check buttons count down the Worker's 3-minute gap instead of reading nothing new.
+  const dac = (app.match(/function doAccCheck\(btn\) \{[\s\S]*?\n  \}\n/) || [''])[0];
+  need((dac.match(/missed\((true|false)\)/g) || []).length === 3, 'app.js doAccCheck', 'a nothing-found check no longer leaves the Not on AccSaber yet note');
+  need(/accWaitLeft\(\)[\s\S]{0,200}return; \}/.test(dac), 'app.js doAccCheck', 'a check inside the 3-minute gap is sent anyway');
+  need(/function tickCountdowns\(\) \{[\s\S]{0,1400}accWaitTick\(\)/.test(app) && /renderReplayBtn\(\); accWaitTick\(\);/.test(app), 'app.js accWaitTick', 'the check buttons stop counting down the 3-minute gap');
   // A background read that finds nothing new moves no seq, so the poll has to take acc on its own or the line goes stale.
   need(/prototype\.poll = function[\s\S]{0,400}self\.accRead = r\.acc/.test(read('docs/js/store.js')), 'store.js poll', 'polls drop the last-read info');
 }

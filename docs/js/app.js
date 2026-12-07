@@ -506,8 +506,46 @@
   }
   function accReadHtml() {
     // No read yet: an empty hidden line, so the tick can show it once the first read arrives without a re-render.
+    if (accMissNow()) return '<div class="acc-miss" data-accread><b>Not on AccSaber yet</b><p class="acc-miss-t">' + esc(accMissText()) + '</p></div>';
     var r = store && store.accRead, has = !!(r && (r.at || r.down));
     return '<div class="acc-read' + (has && r.down ? ' down' : '') + '" data-accread' + (has ? '' : ' hidden') + '><span class="acc-read-dot" aria-hidden="true"></span><span class="acc-read-t">' + (has ? esc(accReadText(r)) : '') + '</span></div>';
+  }
+  // After a Check my missions that found nothing, the panel keeps a note that AccSaber posts missions up to 10
+  // minutes late and the game picks them up on its own (players kept asking, Dec 2026; the toast alone was gone in
+  // 4 s). It stays until the panel's state changes: a daily, weekly or lifeline back found, or the day turns. In
+  // memory only. The Worker reads AccSaber at most once every 3 minutes, so a press inside that gap can't find
+  // anything new: the check buttons count down instead.
+  var accMiss = null, accChecking = false, ACC_GAP = 3 * 60000;
+  function accMissKey() {
+    var s = st(), p = me();
+    if (!s || !p || !E.isAcc(s)) return '';
+    var a = p.acc || {};
+    return [s.day, E.canRoll(s, p.id).code, p.rolledDay === s.day, p.accBonus || 0, E.lifeLeft(p), a.d === s.day ? a.cur || 0 : -1].join('|');
+  }
+  function accMissNow() { if (accMiss && accMiss.key !== accMissKey()) accMiss = null; return accMiss; }
+  function accWaitLeft() {
+    if (!accMissNow()) return 0;
+    var r = store && store.accRead, from = r && r.at ? Math.min(r.at, accMiss.at) : accMiss.at;
+    return Math.max(0, from + ACC_GAP - Date.now());
+  }
+  function mmss(ms) { var sec = Math.ceil(ms / 1000); return Math.floor(sec / 60) + ':' + pad2(sec % 60); }
+  function accMissText() {
+    var r = store && store.accRead, tail = (accMiss && accMiss.roll ? 'unlocks your roll' : 'picks it up') + ' on its own, so there\'s no need to keep pressing.';
+    if (r && r.down) return 'AccSaber isn\'t answering right now. The game keeps trying and ' + tail;
+    var left = r && r.next ? r.next - Date.now() : 0;
+    return 'AccSaber posts a finished mission up to 10 minutes late. The game checks again ' + (r && r.next ? (left >= 60000 ? 'in ' + minsText(left) : 'soon') : 'within 15 minutes') + ' and ' + tail;
+  }
+  // The check buttons (the panel's, the small one after the day's roll and the phone bar's) while the gap runs.
+  function accWaitTick() {
+    if (accChecking) return;
+    var left = accWaitLeft();
+    Array.prototype.forEach.call(document.querySelectorAll('#accCheck, #mAcc'), function (b) {
+      if (left > 0) {
+        if (b.dataset.label == null) b.dataset.label = b.textContent;
+        var t = (b.id === 'mAcc' || b.classList.contains('lf-btn') ? 'Check in ' : 'Check again in ') + mmss(left);
+        b.disabled = true; if (b.textContent !== t) b.textContent = t;
+      } else if (b.dataset.label != null) { b.disabled = false; b.textContent = b.dataset.label; delete b.dataset.label; }
+    });
   }
   function startWhen(ts) { return new Date(ts).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
   function cdSegments(ms) {
@@ -527,11 +565,13 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-ago]'), function (el) { var t = visitAgo(Number(el.dataset.ago)); if (el.textContent !== t) el.textContent = t; });
     var ar = store && store.accRead;
     Array.prototype.forEach.call(document.querySelectorAll('[data-accread]'), function (el) {
+      if (el.classList.contains('acc-miss')) { var mt = el.querySelector('.acc-miss-t'), m = accMissNow() ? accMissText() : ''; if (mt && m && mt.textContent !== m) mt.textContent = m; return; }
       if (!ar || (!ar.at && !ar.down)) { el.hidden = true; return; }
       var t = accReadText(ar), tx = el.querySelector('.acc-read-t');
       el.hidden = false; el.classList.toggle('down', !!ar.down);
       if (tx && tx.textContent !== t) tx.textContent = t;
     });
+    accWaitTick();
     var els = document.querySelectorAll('[data-countdown]');
     Array.prototype.forEach.call(els, function (el) {
       var left = Number(el.dataset.countdown) - Date.now();
@@ -1221,7 +1261,7 @@
     if (lastStatus === 'signup' && st().status === 'running') toast(E.isAcc(st()) ? 'The game has started! Finish an AccSaber daily mission to roll.' : 'The game has started! Roll your first d4.', 'good');
     if (lastStatus && lastStatus !== 'finished' && st().status === 'finished') setTimeout(maybeFinale, 400);
     lastStatus = st().status;
-    renderHeader(); renderBoard(); renderMe(); renderTurn(); renderFeed(); renderStandings(); renderBar(); renderReplayBtn();
+    renderHeader(); renderBoard(); renderMe(); renderTurn(); renderFeed(); renderStandings(); renderBar(); renderReplayBtn(); accWaitTick();
     if (!$('hostDrawer').hidden) renderHost();
     applyDusk(); rxNotice();
   }
@@ -1613,10 +1653,15 @@
     // Also counts as rolled: a saved weekly bonus after the day's roll. A lost turn gets its own toasts.
     var s0 = st(), p0 = me(), c0 = p0 ? E.canRoll(s0, p0.id) : {}, skipDay = c0.code === 'skip', rolled = !!(p0 && (c0.code === 'rolled' || (c0.ok && c0.bonus && p0.rolledDay === s0.day))), lives0 = p0 ? E.lifeLeft(p0) : 0, bonus0 = p0 ? p0.accBonus || 0 : 0;
     var dailies = function () { var q = me(), a = q && q.acc, s1 = st(); return a && a.d === s1.day ? Math.max(0, (a.cur || 0) - (a.base || 0)) : 0; }, d0 = dailies();
-    btn.disabled = true; btn.textContent = 'Checking AccSaber';
+    var wait = accWaitLeft();
+    if (wait > 0) { toast('Not on AccSaber yet. Check again in ' + mmss(wait) + '.', ''); return; }   // the phone bar's button, or a stale tap
+    // Nothing found: keep the note in the panel (roll: this check was for today's roll).
+    var missed = function (roll) { accMiss = { at: Date.now(), key: accMissKey(), roll: roll }; renderAll(); };
+    btn.disabled = true; btn.textContent = 'Checking AccSaber'; accChecking = true;
     track('check-accsaber');
     store.act('verify').then(function (r) {
       var a = r && r.acc;
+      accChecking = false; accMiss = null;
       renderAll();
       var wk = !!(a && a.bonus > bonus0), back = a && a.lifelines > lives0 ? ' Lifeline back: you have ' + a.lifelines + ' of ' + E.LIFELINES + '.' : '';
       var wkLine = wk ? ' Weekly mission found too: bonus roll saved.' : '';
@@ -1625,19 +1670,19 @@
         if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved. It can\'t be used on a lost turn, so it waits for tomorrow.' + back, 'good'); }
         else if (back) { sfx.good(); toast('Daily mission found.' + back, 'good'); }
         else if (dailies() > d0) toast('Daily mission found. It doesn\'t unlock a roll on a lost turn.', '');
-        else toast('Nothing new yet. A finished mission can take up to 10 minutes to show on AccSaber.', '');
+        else { toast('Nothing new on AccSaber yet.', ''); missed(false); }
       }
       else if (a && rolled) {
         if (wk) { sfx.good(); toast('Weekly mission found. Your bonus roll is saved: roll it now or keep it for another day.' + back, 'good'); }
         else if (back) { sfx.good(); toast('Daily mission found.' + back, 'good'); }
         else if (dailies() > d0) { sfx.good(); toast('Daily mission found. You\'re at ' + a.lifelines + ' of ' + E.LIFELINES + ' lifelines, so there\'s nothing to earn back today.', 'good'); }
-        else toast('Nothing new yet. A finished mission can take up to 10 minutes to show on AccSaber.', '');
+        else { toast('Nothing new on AccSaber yet.', ''); missed(false); }
       }
       else if (a && a.daily) { sfx.good(); toast('Daily mission found. Roll the d4!' + wkLine + back, 'good'); }
       else if (a && a.canRoll && !a.bonus) { sfx.good(); toast('You can roll. Roll the d4!' + back, 'good'); }
       else if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved. No finished daily mission yet, so roll the bonus now or keep it and do a daily.', 'good'); }
-      else toast('No finished daily mission yet. Finish one on AccSaber, then check again. It can take up to 10 minutes to show.' + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), '');
-    }).catch(function (e) { renderAll(); fail(e); });
+      else { toast('Not on AccSaber yet.' + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), ''); if (a) missed(true); }
+    }).catch(function (e) { accChecking = false; renderAll(); fail(e); });
   }
   function celebrateClear(cleared) {
     sfx.good();

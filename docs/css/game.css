@@ -397,6 +397,10 @@ body[data-theme="thanksgiving"] .chip.long { border-color: #4a6a2a; color: #c8e3
 .acc-read[hidden] { display: none; }
 .acc-read-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent); }
 .acc-read.down { color: var(--text); }
+.acc-miss { margin: 12px 2px 0; padding: 11px 13px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.roll-copy .acc-miss b { display: block; font: 700 14.5px/1.3 var(--ui); color: var(--text); margin-bottom: 4px; }
+.roll-copy .acc-miss p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+#accCheck.ghost:disabled { color: var(--faint); border-color: var(--line); cursor: not-allowed; }   /* the ghost check button while it counts down */
 .acc-read.down .acc-read-dot { background: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
 /* Lifelines (AccSaber mode): a strip with a pixel heart per lifeline and a button that rolls without a mission. */
 .lf { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); display: flex; align-items: center; gap: 10px; }
@@ -573,6 +577,7 @@ body[data-theme="thanksgiving"] .cback { background: repeating-linear-gradient(9
 .pop .here { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
 
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 140%); z-index: 60; background: var(--raise-2); border: 1px solid var(--line-2); color: var(--text); padding: 12px 18px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.6); transition: transform .25s, opacity .25s; max-width: min(92vw, 520px); font-weight: 700; opacity: 0; pointer-events: none; }
+.toast { width: max-content; }   /* sized to its text up to max-width; left: 50% alone squeezed toasts into half the phone's width */
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 .toast.good { border-color: var(--good); }
 .toast.bad { border-color: var(--warn); }
