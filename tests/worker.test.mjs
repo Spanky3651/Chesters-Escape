@@ -1000,6 +1000,42 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert(sent.length === 1 && sent[0].to === '2' && /^Weekly bonus roll saved/.test(sent[0].title), 'other player still pushed: ' + JSON.stringify(sent));
   ok('own check pushes nothing to the player who checked');
 }
+// The "last read" line under Check my missions: getState and act send when AccSaber was last read, the next
+// read and since when it hasn't answered; a budget cut is not "down"; map games get none.
+{
+  ACC = { daily: { bl1: 10, bl2: 5 }, weekly: { bl1: 3, bl2: 2 } }; accUp = true;
+  clock = Date.UTC(2026, 11, 1, 3);
+  const g = await setup({ startsAt: Date.UTC(2026, 11, 1, 4) });
+  let r = await g.getState(U('1'), -1);
+  assert.strictEqual(r.acc, null, 'nothing before the first read');
+  await g.accRefresh({ force: true });
+  const t0 = clock; clock += 4 * 60000;
+  r = await g.getState(U('1'), -1);
+  assert(r.acc && r.acc.at === t0 && !r.acc.down, 'last read: ' + JSON.stringify(r.acc));
+  assert(typeof r.acc.next === 'number' && r.acc.next >= t0 + 3 * 60000, 'next read set, not inside the 3-minute gap: ' + JSON.stringify(r.acc));
+  r = await g.getState(U('1'), g.state.seq);
+  assert(r.state === null && r.acc && r.acc.at === t0, 'a poll with no new events still carries it');
+  accUp = false; clock += 2 * 60000; const t1 = clock;
+  await g.accRefresh({ force: true });
+  clock += 5 * 60000; await g.accRefresh({ force: true });
+  r = await g.getState(U('1'), -1);
+  assert(r.acc.at === t0 && r.acc.down === t1, 'down since the first miss, last good read kept: ' + JSON.stringify(r.acc));
+  accUp = true; clock += 4 * 60000;   // past the 3-minute gap, so the check reads
+  r = await g.act(U('1'), 'verify', {});
+  assert(r.acc && r.acc.at === clock && !r.acc.down, 'a good read clears down, and act sends it: ' + JSON.stringify(r.acc));
+  const budget = g.budget; g.budget = 0; clock += 5 * 60000; await g.accRefresh({ force: true }); g.budget = budget;
+  const atBefore = r.acc.at;
+  r = await g.getState(U('1'), -1);
+  assert(!r.acc.down && r.acc.at === atBefore, 'out of request budget is not AccSaber down, and no new read: ' + JSON.stringify(r.acc));
+  g.state.status = 'finished';
+  r = await g.getState(U('1'), -1);
+  assert.strictEqual(r.acc, null, 'finished games get none');
+  g.state.status = 'signup';
+  g.state.settings.accsaber = false;
+  r = await g.getState(U('1'), -1);
+  assert.strictEqual(r.acc, null, 'map games get none');
+  ok('last AccSaber read sent to the page, down only when AccSaber failed');
+}
 // Lifeline refund pushes: one read with both dailies after a lifeline roll sends one push (the both-dailies
 // one), and a daily caught by the read at the day's turn still gives the lifeline back for the day that ended.
 {

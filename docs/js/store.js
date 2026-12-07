@@ -32,6 +32,7 @@
     this.isHost = true;
     this.user = null;
     this.online = ['hummingbird', 'nyx', 'moth'];   // a few bots "have the game open" in the demo
+    this.accRead = { at: Date.now() - 4 * 60000, next: Date.now() + 11 * 60000, down: null };   // the line under Check my missions (AccSaber games)
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (saved && saved.state && saved.state.v === E.VERSION) {
@@ -201,6 +202,7 @@
         case 'roll': return Promise.resolve(done(E.roll(s, me, { rng: rng, lifeline: !!(a && a.lifeline) })));
         case 'verify':
           if (E.isAcc(s)) {   // demo: pretend AccSaber shows a finished daily mission
+            self.accRead = { at: Date.now(), next: Date.now() + 15 * 60000, down: null };
             var c0 = {}; s.order.forEach(function (q) { var pq = s.players[q]; if (pq.blId) c0[pq.blId] = { d: ((pq.acc && pq.acc.cur) || 0) + (q === me ? 1 : 0) }; });
             E.accUpdate(s, c0, Date.now(), { d: true, w: false });
             return Promise.resolve(done({ acc: { daily: E.accDaily(s, s.players[me]), bonus: s.players[me].accBonus || 0, lifelines: E.lifeLeft(s.players[me]), canRoll: E.canRoll(s, me).ok } }));
@@ -417,6 +419,7 @@
     if (r.asked !== undefined) this.asked = !!r.asked;
     if (r.discord !== undefined) this.discord = r.discord;
     if (r.chat !== undefined) this.chat = r.chat;
+    if (r.acc !== undefined) this.accRead = r.acc;   // AccSaber games: last read, next read, down since (the line under Check my missions)
     if (r.accClan !== undefined) this.accClan = r.accClan;
     if (r.accClanSlug !== undefined) this.accClanSlug = r.accClanSlug;
     if (r.undo !== undefined) this.undo = r.undo;
@@ -431,6 +434,7 @@
     var self = this;
     return this._fetch('/api/state?since=' + this._seq).then(function (r) {
       if (r.hidden) { location.reload(); return; }   // the host hid the next game: show the between-games page
+      if (r.acc !== undefined) self.accRead = r.acc;   // a read that found nothing new moves no seq, but the last-read line still updates
       if (r.state && r.state.seq !== self._seq) { self._apply(r); self._emit({ action: 'poll' }); }
       else if (r.online && (r.online.slice().sort().join() !== (self.online || []).slice().sort().join())) { self.online = r.online; self._emit({ action: 'online' }); }
     }).catch(function () {});

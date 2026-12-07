@@ -169,6 +169,18 @@ for (const id of chesterThemes) {
   need(/view \? '' : '<button[^\n]*id="lifeBtn"/.test(app), 'app.js lifelineHtml', 'the view-only lifeline strip can offer Roll with one');
 }
 
+// Every AccSaber Check my missions + Open AccSaber stack carries the "last read" line under it, so a mission that
+// hasn't shown yet reads as AccSaber's lag (Taoh Rihze, Dec 2026). The tick keeps its minutes current.
+{
+  const app = read('docs/js/app.js');
+  const stacks = app.split("ACC_MARK + 'Open AccSaber</a></div>'").length - 1, lines = (app.match(/ACC_MARK \+ 'Open AccSaber<\/a><\/div>' \+ accReadHtml\(\)/g) || []).length;
+  need(stacks > 0 && stacks === lines, 'app.js renderTurn', 'an AccSaber button stack has no last-read line (' + lines + ' of ' + stacks + ')');
+  need(/function tickCountdowns\(\) \{[\s\S]{0,600}\[data-accread\]/.test(app), 'app.js tickCountdowns', 'the last-read line is not kept current');
+  need(/function lifelineCheckHtml[\s\S]{0,600}accReadHtml\(\)/.test(app), 'app.js lifelineCheckHtml', 'the small Check missions button has no last-read line');
+  // A background read that finds nothing new moves no seq, so the poll has to take acc on its own or the line goes stale.
+  need(/prototype\.poll = function[\s\S]{0,400}self\.accRead = r\.acc/.test(read('docs/js/store.js')), 'store.js poll', 'polls drop the last-read info');
+}
+
 // ---- Exact roll: only the exact roll gets you out, in every theme's deck ------------------------------------
 for (const id of Object.keys(C.themes)) {
   const wrong = [];

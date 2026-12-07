@@ -493,6 +493,22 @@
     if (h) return h + 'h ' + m + 'm';
     return m + 'm ' + pad2(sec) + 's';
   }
+  // AccSaber games: a quiet line under Check my missions saying when the game last read AccSaber and when it reads
+  // next, so a mission that hasn't shown yet reads as AccSaber's lag, not a bug (Taoh Rihze, Dec 2026). Gold when
+  // AccSaber isn't answering. From the Worker's acc info (store.accRead); nothing before the first read or until the
+  // Worker sends it. tickCountdowns keeps the minutes current.
+  function minsText(ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
+  function accReadText(r) {
+    var now = Date.now();
+    if (r.down) return 'AccSaber isn\'t answering. ' + (r.at ? 'Last good read ' + minsText(now - r.at) + ' ago.' : 'The game keeps trying.');
+    var ago = now - r.at, left = r.next ? r.next - now : 0;
+    return 'Read ' + (ago < 60000 ? 'just now' : minsText(ago) + ' ago') + (r.next ? ' \u00b7 next read ' + (left >= 60000 ? 'in ' + minsText(left) : 'soon') : '');
+  }
+  function accReadHtml() {
+    // No read yet: an empty hidden line, so the tick can show it once the first read arrives without a re-render.
+    var r = store && store.accRead, has = !!(r && (r.at || r.down));
+    return '<div class="acc-read' + (has && r.down ? ' down' : '') + '" data-accread' + (has ? '' : ' hidden') + '><span class="acc-read-dot" aria-hidden="true"></span><span class="acc-read-t">' + (has ? esc(accReadText(r)) : '') + '</span></div>';
+  }
   function startWhen(ts) { return new Date(ts).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
   function cdSegments(ms) {
     ms = Math.max(0, ms);
@@ -509,6 +525,13 @@
   var kickAt = 0, starting = false;
   function tickCountdowns() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-ago]'), function (el) { var t = visitAgo(Number(el.dataset.ago)); if (el.textContent !== t) el.textContent = t; });
+    var ar = store && store.accRead;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-accread]'), function (el) {
+      if (!ar || (!ar.at && !ar.down)) { el.hidden = true; return; }
+      var t = accReadText(ar), tx = el.querySelector('.acc-read-t');
+      el.hidden = false; el.classList.toggle('down', !!ar.down);
+      if (tx && tx.textContent !== t) tx.textContent = t;
+    });
     var els = document.querySelectorAll('[data-countdown]');
     Array.prototype.forEach.call(els, function (el) {
       var left = Number(el.dataset.countdown) - Date.now();
@@ -650,7 +673,7 @@
       // No daily yet but a weekly bonus saved: the daily comes first (it keeps the bonus), the bonus and lifelines
       // sit in the strip below as the ways to roll without one.
       if (wkRoll && !wkRolled) html += '<b>' + esc(rollTitle({ code: 'mission' })) + '</b><p>' + esc(rollWhy({ code: 'mission' }, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn" id="accCheck">Check my missions</button>' +
-        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, true) + bonusHtml(p);
+        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + accReadHtml() + lifelineHtml(s, p, true) + bonusHtml(p);
       // AccSaber: the day's roll from a daily mission is gone at the reset, so a countdown pill says when (a saved
       // weekly bonus or a Roll again card doesn't expire that way, so they get none).
       else if (can.ok) html += '<b>' + (wkRoll ? 'Weekly bonus roll' : bonusNow ? 'Bonus roll' : 'Ready to roll') + '</b>' +
@@ -660,15 +683,15 @@
       else if (can.code === 'paused' && p.paused === 'bl') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row"><button type="button" class="btn" id="blCheck">Check again</button>' +
         '<a class="btn ghost" href="https://beatleader.com/u/' + encodeURIComponent(p.blId || '') + '" target="_blank" rel="noopener">Open BeatLeader</a></div>';
       else if (can.code === 'mission' || can.code === 'paused') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn" id="accCheck">' + (can.code === 'paused' ? 'Check again' : 'Check my missions') + '</button>' +
-        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' +
+        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + accReadHtml() +
         (can.code === 'mission' ? lifelineHtml(s, p, false) : '');
       // AccSaber, rolled for today: the lifelines stay in view, and Check my missions looks for a weekly bonus or a
       // daily that gives today's lifeline back without waiting for the next 15-minute read.
       else if (can.code === 'rolled' && E.isAcc(s)) html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row acc-stack"><button type="button" class="btn ghost" id="accCheck">Check my missions</button>' +
-        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, false, true);
+        '<a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + accReadHtml() + lifelineHtml(s, p, false, true);
       // AccSaber, a lost-turn day: no roll, but the saved bonus waits, missions still count and both dailies can still
       // earn a lifeline, so the hearts, the bonus and Check my missions stay (view only).
-      else if (can.code === 'skip' && E.isAcc(s)) html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + (p.accBonus ? ' Your weekly bonus roll stays saved. It can\'t be used on a lost turn.' : '') + (E.lifeLeft(p) < E.LIFELINES && !(p.acc && p.acc.lifeDay === s.day) ? ' Both dailies today still earn a lifeline back.' : '') + '</p><div class="acc-row acc-stack"><button type="button" class="btn ghost" id="accCheck">Check my missions</button><a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + lifelineHtml(s, p, false, true) + bonusHtml(p, true);
+      else if (can.code === 'skip' && E.isAcc(s)) html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + (p.accBonus ? ' Your weekly bonus roll stays saved. It can\'t be used on a lost turn.' : '') + (E.lifeLeft(p) < E.LIFELINES && !(p.acc && p.acc.lifeDay === s.day) ? ' Both dailies today still earn a lifeline back.' : '') + '</p><div class="acc-row acc-stack"><button type="button" class="btn ghost" id="accCheck">Check my missions</button><a class="btn ghost acc-open" href="https://accsaber.com/" target="_blank" rel="noopener">' + ACC_MARK + 'Open AccSaber</a></div>' + accReadHtml() + lifelineHtml(s, p, false, true) + bonusHtml(p, true);
       else html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><button type="button" class="btn" id="rollBtn" disabled>Roll the d4</button>';
       html += '</div></div>';
     } else {
@@ -1491,7 +1514,7 @@
   function lifelineCheckHtml(s, p) {
     var btn = '<button type="button" class="btn ghost small lf-btn" id="accCheck">Check missions</button>';
     // No lifelines left: the strip already holds the earn-one-back line, so the button goes on a row of its own.
-    return E.lifeLeft(p) ? lifelineHtml(s, p, false, true).replace(/<\/div>$/, btn + '</div>') : lifelineHtml(s, p, false, true) + '<div class="lf-chk">' + btn + '</div>';
+    return (E.lifeLeft(p) ? lifelineHtml(s, p, false, true).replace(/<\/div>$/, btn + '</div>') : lifelineHtml(s, p, false, true) + '<div class="lf-chk">' + btn + '</div>') + accReadHtml();
   }
   function lifelineHtml(s, p, keepWeekly, view) {
     var left = E.lifeLeft(p), max = E.LIFELINES, hearts = '';

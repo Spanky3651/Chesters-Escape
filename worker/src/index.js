@@ -1152,16 +1152,32 @@ export class Game extends DurableObject {
     await this.visit(user);
     const chat = await this.chatLink();
     if (this.dirty) { this.dirty = false; await this.save(); }
-    if (since === s.seq) return { state: null, me, canPlay, online: this.onlineNow(), chat };
+    const acc = await this.accReadInfo();
+    if (since === s.seq) return { state: null, me, canPlay, online: this.onlineNow(), chat, acc };
     // The first load also brings the popups this player has seen on their other devices.
     const seen = since === -1 ? await this.seenFlags(user) : undefined;
     const out = { state: E.publicState(s), me, canPlay, isHost: !!user.isHost, user: { id: user.id, name: user.name, avatar: user.avatar }, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), chat };
     out.accClan = this.accClanWant() ? this.clan().accClanName : '';
     out.accClanSlug = this.accClanWant();   // the Missions button opens this clan's missions tab
+    out.acc = acc;
     out.asked = this.joinAsks().some((x) => x.id === String(user.id));
     if (seen) out.seen = seen;
     if (user && user.isHost) { out.joinAsks = this.joinAsks(); out.access = this.access(); out.discord = this.discordInfo(); out.undo = this.undoInfo(); out.hostOut = this.hostOut(user); out.invisible = this.invisible(user); }
     return out;
+  }
+
+  // AccSaber games: when the game last read AccSaber, when the next background read is due (the alarm, not
+  // before the 3-minute gap accRead keeps) and since when AccSaber hasn't answered. The page's line under
+  // Check my missions. null for map games, or before the first read.
+  async accReadInfo() {
+    const s = this.state;
+    if (!E.isAcc(s) || s.status === 'finished' || (!this.meta.accLast && !this.meta.accDown)) return null;
+    let next = null;
+    try { next = await this.ctx.storage.getAlarm(); } catch { next = null; }
+    // An alarm inside accRead's 3-minute gap skips the read (the day's turn is forced, so that one reads), and the
+    // read comes one CHECK_EVERY later.
+    if (next && this.accAt && next < this.accAt + 3 * 60000 && next !== this.meta.nextCutoff) next += CHECK_EVERY;
+    return { at: this.meta.accLast || null, next: next || null, down: this.meta.accDown || null };
   }
 
   // "Seen once" flags per Discord account (How to play, While you were away, score reveals, badges, the map swap
@@ -1360,6 +1376,7 @@ export class Game extends DurableObject {
         case 'newGame': {
           if (s.status === 'running') return { error: 'End this game first, then start the next one.' };
           if (s.status === 'signup' && !a.signup) return { error: 'This game is still in sign-ups.' };
+          delete this.meta.accDown;   // a new game's "AccSaber isn't answering" starts from its own first read
           const themeId = C.themes[a.theme] ? a.theme : s.themeId;
           const board = a.board ? { ...a.board, custom: true } : C.boardFor(mapSetFor(this.clan(), themeId));
           const probs = E.checkBoard(board);
@@ -1381,6 +1398,7 @@ export class Game extends DurableObject {
         // A running game can't be cleared. Rules, who can play, Discord settings and the hall of fame stay.
         case 'clearGame': {
           if (s.status === 'running') return { error: 'This game is still running. End it first, then clear it.' };
+          delete this.meta.accDown;
           const themeId = C.themes[a.theme] ? a.theme : s.themeId;
           const board = C.boardFor(mapSetFor(this.clan(), themeId));
           const startsAt = Number(a.startsAt) > Date.now() + 60000 ? Number(a.startsAt) : null;
@@ -1495,7 +1513,7 @@ export class Game extends DurableObject {
     if (snap) await this.pushUndo(snap, user);
     await this.save();
     if (this.state.players[pid] && !this.invisible(user)) this.seen(pid);
-    const out = { result, state: E.publicState(this.state), me: this.state.players[pid] ? pid : null, canPlay: true, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), asked: this.joinAsks().some((x) => x.id === String(user.id)) };
+    const out = { result, state: E.publicState(this.state), me: this.state.players[pid] ? pid : null, canPlay: true, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), asked: this.joinAsks().some((x) => x.id === String(user.id)), acc: await this.accReadInfo() };
     if (user.isHost) { out.joinAsks = this.joinAsks(); out.access = this.access(); out.discord = this.discordInfo(); out.undo = this.undoInfo(); out.hostOut = this.hostOut(user); out.invisible = this.invisible(user); }
     return out;
   }
@@ -1932,7 +1950,7 @@ export class Game extends DurableObject {
       for (let page = 0; page < 20 && left.size; page++) {
         if (!this.take(1)) { known[k] = false; break; }
         const r = await fetch(`${api}/v1/statistics/missions/leaderboards/most-completed?pool=${pool}&page=${page}&size=600`, { headers: { 'user-agent': 'ChestersEscape' } }).catch(() => null);
-        if (!r || !r.ok) { known[k] = false; break; }
+        if (!r || !r.ok) { known[k] = false; if (k === 'd') known.down = true; break; }   // down: AccSaber itself failed, not our request budget
         const t = await r.text();
         for (const id of [...left]) {
           const i = t.indexOf('"player":{"id":"' + id + '"'); if (i < 0) continue;
@@ -2016,6 +2034,9 @@ export class Game extends DurableObject {
     if (!ids.length) return false;
     this.accAt = now;
     const { counts, known } = await this.accScan(ids);
+    // For the page's "last read" line: the last good daily read, and since when AccSaber hasn't answered.
+    if (known.d) { this.meta.accLast = now; delete this.meta.accDown; this.dirty = true; }
+    else if (known.down && !this.meta.accDown) { this.meta.accDown = now; this.dirty = true; }
     if (!known.d && !Object.keys(counts).length) return false;   // AccSaber didn't answer
     const want = this.accClanWant();
     // Not on the missions list yet (no missions ever): look up their clan one by one, a few at a time.

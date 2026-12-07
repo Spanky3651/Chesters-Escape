@@ -393,6 +393,11 @@ body[data-theme="thanksgiving"] .chip.long { border-color: #4a6a2a; color: #c8e3
 .acc-open { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
 .acc-stack { flex-direction: column; align-items: stretch; }
 .acc-stack .btn { width: 100%; }
+.acc-read { display: flex; align-items: flex-start; gap: 8px; margin: 10px 2px 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.acc-read[hidden] { display: none; }
+.acc-read-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent); }
+.acc-read.down { color: var(--text); }
+.acc-read.down .acc-read-dot { background: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
 /* Lifelines (AccSaber mode): a strip with a pixel heart per lifeline and a button that rolls without a mission. */
 .lf { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); display: flex; align-items: center; gap: 10px; }
 .lf-lbl { display: flex; flex-direction: column; gap: 6px; flex: 1 0 auto; }
