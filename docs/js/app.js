@@ -500,9 +500,9 @@
   function minsText(ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
   function accReadText(r) {
     var now = Date.now();
-    if (r.down) return 'AccSaber isn\'t answering. ' + (r.at ? 'Last good read ' + minsText(now - r.at) + ' ago.' : 'The game keeps trying.');
+    if (r.down) return 'AccSaber isn\'t answering. ' + (r.at ? 'Last good check ' + minsText(now - r.at) + ' ago.' : 'The game keeps trying.');
     var ago = now - r.at, left = r.next ? r.next - now : 0;
-    return 'Read ' + (ago < 60000 ? 'just now' : minsText(ago) + ' ago') + (r.next ? ' \u00b7 next read ' + (left >= 60000 ? 'in ' + minsText(left) : 'soon') : '');
+    return 'Checked AccSaber ' + (ago < 60000 ? 'just now' : minsText(ago) + ' ago') + (r.next ? ' \u00b7 next check ' + (left >= 60000 ? 'in ' + minsText(left) : 'soon') : '');
   }
   function accReadHtml() {
     // No read yet: an empty hidden line, so the tick can show it once the first read arrives without a re-render.
