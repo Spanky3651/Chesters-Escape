@@ -1430,7 +1430,7 @@ body.bsg .gate-card { background: var(--raise); border-color: var(--line); }
 main.gate.lp { display: block; min-height: 0; padding: 28px 20px 40px; }
 .lp-wrap { max-width: 1040px; margin: 0 auto; }
 .lp-wrap h2 { font: 700 28px/1.15 var(--ui); margin: 0 0 10px; letter-spacing: -.005em; }
-.lp-wrap h3 { font: 700 19px/1.25 var(--ui); margin: 0 0 6px; color: var(--text); }
+.lp-wrap h3, .lp-wrap h4 { font: 700 19px/1.25 var(--ui); margin: 0 0 6px; color: var(--text); }
 .lp-wrap p { color: var(--muted); font-size: 16px; line-height: 1.55; margin: 0; }
 .lpb-hero { display: grid; grid-template-columns: 1fr 1.15fr; gap: 36px; align-items: center; padding-top: 10px; }
 .lpb-copy > p { font-size: 17px; }
@@ -1441,11 +1441,12 @@ main.gate.lp { display: block; min-height: 0; padding: 28px 20px 40px; }
 .lpb-shot { margin: 0; }
 .lpb-shot img { width: 100%; height: auto; display: block; border-radius: 14px; border: 1px solid var(--line-2); box-shadow: 0 24px 60px -24px rgba(47,123,255,.45), 0 0 0 1px rgba(255,255,255,.04); }
 .lp-sec { margin-top: 44px; }
+.lp-wrap h3.lp-rowh { font-size: 15px; color: var(--muted); margin: 18px 0 10px; }
+.lp-wrap h3.lp-rowh:first-of-type { margin-top: 0; }
 .lp-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.lp-steps li, .lp-modes > div { background: var(--raise); border: 1px solid var(--line); border-radius: 14px; padding: 20px 18px; }
+.lp-steps li { background: var(--raise); border: 1px solid var(--line); border-radius: 14px; padding: 20px 18px; }
 .lp-n { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; font-weight: 700; font-size: 18px; color: #fff; margin-bottom: 12px; }
 .lp-n.n1 { background: #ff2740; } .lp-n.n2 { background: #2f7bff; } .lp-n.n3 { background: #fff; color: #000; }
-.lp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .lp-clan { margin-top: 44px; display: flex; align-items: center; gap: 24px; justify-content: space-between; background: radial-gradient(ellipse at 0% 0%, rgba(47,123,255,.16), transparent 60%), var(--raise); border: 1px solid var(--line-2); border-radius: 16px; padding: 24px; }
 .lp-wrap .lp-clan h2 { font-size: 22px; margin-bottom: 6px; }
 .lp-clan .btn { flex: none; }
@@ -1456,8 +1457,7 @@ main.gate.lp { display: block; min-height: 0; padding: 28px 20px 40px; }
   .lp-wrap h2 { font-size: 24px; }
   .lp-wrap h2.lpb-h { font-size: 34px; }
   .lpb-cta .btn { width: 100%; }
-  .lp-steps, .lp-modes { grid-template-columns: 1fr; }
-  .lp-clan { flex-direction: column; align-items: stretch; }
+  .lp-steps,   .lp-clan { flex-direction: column; align-items: stretch; }
 }
 
 /* Header icons: Discord and the bell share one pill the same height as the server switcher, with a thin line between them when both show. */
