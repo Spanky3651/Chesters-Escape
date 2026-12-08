@@ -811,7 +811,9 @@
     if (s.settings.oneFinishPerDay !== false && s.finishOrder.length < 3) {
       var today = s.finishOrder.filter(function (pid) { var q = s.players[pid]; return q && q.finished && q.finished.day === s.day; })[0];
       var close = Object.keys(s.players).filter(function (pid) { var q = s.players[pid]; if (pid === p.id || !q.route || q.finished || q.pos < 0) return false; var l = E.exitIndex(s, q) - q.pos; return l >= 1 && l <= sides; }).map(function (pid) { return s.players[pid].name; });
-      if (today) lines.push(['🚪', '<b>' + esc(s.players[today].name) + '</b> got out today, so the gate is closed until tomorrow. Reach it today and you wait one space short.']);
+      // Already one space short: today's roll can't move them, whatever it is. Further back: reaching the exit stops
+      // them one short, and with Exact roll on they still need exactly a 1 from there.
+      if (today) lines.push(['🚪', '<b>' + esc(s.players[today].name) + '</b> got out today, so the gate is closed until tomorrow. ' + (left === 1 ? 'You\'re one space short already, so today\'s roll keeps you where you are.' : 'Reach it today and you wait one space short' + (s.settings.exactFinish ? ' and need exactly a 1 to walk out.' : ' and walk out on your next roll.'))]);
       else lines.push(['🚪', 'Only one player can ' + fw().verb + ' a day until the podium is full.' + (close.length ? ' <b>' + esc(close.slice(0, 2).join('</b> and <b>')) + '</b>' + (close.length > 2 ? ' and others' : '') + (close.length === 1 ? ' is' : ' are') + ' also within a roll, so rolling early matters.' : '')]);
     }
     return '<div class="near-exit">' + lines.map(function (l) { return '<p><span aria-hidden="true">' + l[0] + '</span><span>' + l[1] + '</span></p>'; }).join('') + '</div>';
