@@ -3305,11 +3305,22 @@
     if (signup) T.game += hideSection(s) + startSection(s);
     if (over) T.game += newGameSection(s);
     if (!over) T.game += endSection(s);
-    T.game += '<section class="hsec"><h3>Rules' + (over ? ' <span class="why">for the next game</span>' : '') + '</h3>' +
+    // Game mode sits above the rules: it decides how rolls unlock and when the day turns. Rules never vanish
+    // between modes; one the mode sets shows read-only with "set by mode" (Dec 8 2026). Taco themes are map
+    // games only, so they show Map game alone; an AccSaber game keeps both so its mode stays visible.
+    var acc = E.isAcc(s), accOk = theme().family !== 'taco' || acc, next = over ? ' <span class="why">for the next game</span>' : '';
+    var modeBtn = function (k, label) { var on = (k === 'acc') === acc; return '<button type="button" data-h="mode" data-mode="' + k + '" role="radio" aria-checked="' + on + '" aria-selected="' + on + '">' + label + '</button>'; };
+    var accReset = esc(new Date(E.nextCutoff({ timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 })).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+    T.game += '<section class="hsec"><h3>Game mode' + next + '</h3>' +
+      '<div class="seg mode-seg" role="radiogroup" aria-label="Game mode">' + modeBtn('maps', 'Map game') + (accOk ? modeBtn('acc', 'AccSaber game') : '') + '</div>' +
+      '<p class="why mode-why">' + (acc ? 'No maps. AccSaber missions unlock the rolls.' : 'Land on a space, play its map, clear it to roll again.') +
+      (running && accOk ? ' <b class="mode-lock">Locked while the game runs.</b>' : '') + (accOk ? '' : ' This theme plays as a map game.') + '</p></section>';
+    var hint = function (t) { return '<span class="why rule-hint">' + t + '</span>'; };
+    T.game += '<section class="hsec"><h3>Rules' + next + '</h3>' +
+      (acc ? '<div class="check rule-ro"><svg class="ro-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Rolls <span class="rule-tag">set by mode</span>' + hint('One AccSaber daily mission unlocks the day\'s roll, the first weekly mission each week adds a bonus roll, and the day turns over at AccSaber\'s reset (' + accReset + ' your time).') + '</span></div>'
+        : '<label class="check"><input type="checkbox" data-set="oneRollPerDay"' + (s.settings.oneRollPerDay ? ' checked' : '') + '> <span>One roll per day' + hint('Off: players roll again as soon as their map is cleared.') + '</span></label>') +
       '<label class="check"><input type="checkbox" data-set="exactFinish"' + (s.settings.exactFinish ? ' checked' : '') + '> <span>Exact roll needed to ' + fw().verb + '</span></label>' +
-      '<label class="check"><input type="checkbox" data-set="oneFinishPerDay"' + (s.settings.oneFinishPerDay !== false ? ' checked' : '') + '> <span>Podium ' + fw().verbs + ' one per day (after the top 3, anyone can ' + fw().verb + ')</span></label>' +
-      (E.isAcc(s) ? '' : '<label class="check"><input type="checkbox" data-set="oneRollPerDay"' + (s.settings.oneRollPerDay ? ' checked' : '') + '> <span>One roll per day</span></label>') +   // AccSaber mode sets the rolls itself
-      (theme().family === 'taco' && !E.isAcc(s) ? '' : '<label class="check"><input type="checkbox" data-set="accsaber"' + (E.isAcc(s) ? ' checked' : '') + (running ? ' disabled' : '') + '> <span>' + (running ? '<b>Locked while the game runs.</b> ' : '') + 'AccSaber mode: no maps. One AccSaber daily mission unlocks the day\'s roll, the first weekly mission each week adds a bonus roll, and the day turns over at AccSaber\'s reset (' + esc(new Date(E.nextCutoff({ timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 })).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + ' your time)</span></label>') + '</section>';
+      '<label class="check"><input type="checkbox" data-set="oneFinishPerDay"' + (s.settings.oneFinishPerDay !== false ? ' checked' : '') + '> <span>Podium ' + fw().verbs + ' one per day' + hint('After the top 3, anyone can ' + fw().verb + '.') + '</span></label></section>';
     if (!over) {
       T.game += '<section class="hsec"><h3>Theme and board</h3><div class="row"><label>Theme ' + themeOptions(s, 'themeSel') + '</label></div><p style="margin-top:10px">Changing the theme keeps everyone where they are.</p>';
       if (signup && designerBoard()) T.game += '<h4 class="hsub">Designer board</h4><p>Swap this game onto the board from the designer. Sign-ups and the start time stay, and everyone picks a route again.</p><div class="row"><button type="button" class="btn small ghost" data-h="loadboard">Use the designer board</button></div>';
@@ -3667,6 +3678,13 @@
       case 'approvejoin': run('approveJoin', { id: btn.dataset.id }, 'Let in. Their token is on the board.'); break;
       case 'declinejoin': if (confirm('Decline their request? They can still join by linking Discord on BeatLeader.')) run('declineJoin', { id: btn.dataset.id }); break;
       case 'unallow': if (confirm('Remove their access? They will see the invite-only screen.')) run('removeAccess', { id: btn.dataset.id }); break;
+      case 'mode': {   // Game mode buttons in Host tools, Game tab
+        var wantAcc = btn.dataset.mode === 'acc', cs = st();
+        if (wantAcc === E.isAcc(cs)) break;
+        if (cs.status === 'running') { toast('The game mode is locked while the game runs. Set it before the start.', 'bad'); break; }
+        run('settings', { patch: { accsaber: wantAcc } }, wantAcc ? 'AccSaber game. The day now turns over at AccSaber\'s reset.' : 'Map game.');
+        break;
+      }
       case 'loadboard': {
         var b = designerBoard(), probs = E.checkBoard(b), cur = st();
         if (probs.length) { toast(probs[0], 'bad'); break; }
