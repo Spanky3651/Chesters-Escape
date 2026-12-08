@@ -532,7 +532,8 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert(!logs(w).includes('tok-abc'));
   w = await world(); DISC.guilds = { message: 'You are being rate limited.' };
   res = await callback(w, await state(w, 'genx'), '&code=' + CODE);
-  assert(/#noclan$/.test(res.headers.get('location'))); assert.strictEqual(w.games.main.meta.signinLog[0].code, 'discord-servers');
+  assert(/#noservers$/.test(res.headers.get('location')), 'a server list Discord would not give gets its own page, not the no-game one'); assert.strictEqual(w.games.main.meta.signinLog[0].code, 'discord-servers');
+  assert(/Discord didn't share your servers/.test(w.games.main.meta.signinLog[0].why), 'the host log names the page the player saw');
   // Discord gave no account details
   w = await world(); DISC = { token: { access_token: 'tok-abc' }, me: { message: '401: Unauthorized' } };
   res = await callback(w, await state(w, 'genx'), '&code=' + CODE);

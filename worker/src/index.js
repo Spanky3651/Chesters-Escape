@@ -53,7 +53,7 @@ function signinText(code, x = {}) {
     case 'discord-error': return { what: 'Discord stopped the sign-in' + err, why: 'Discord sent the player back with an error before the sign-in finished' + err + '.', fix: 'Try signing in again. If it keeps happening to different people, check the Discord app settings.' };
     case 'discord-token': return { what: 'Discord would not finish the sign-in' + err, why: 'Discord refused to trade the sign-in code for access' + err + '. This usually means the Discord page was reloaded or sat too long, so the code was already used. If it happens to everyone, the Discord app secret or redirect address is wrong.', fix: 'Go back to the game and press Sign in with Discord again, without reloading the Discord page.' };
     case 'discord-profile': return { what: 'Discord did not share the account', why: 'The sign-in worked but Discord did not return the account name and id.', fix: 'Try again in a minute.' };
-    case 'discord-servers': return { what: 'Could not read their Discord servers', why: 'Discord would not list the servers the player is in, so the game could not tell which clan they belong to. They were shown the "No game for your clan yet" page.', fix: 'Try signing in again in a minute.' };
+    case 'discord-servers': return { what: 'Could not read their Discord servers', why: 'Discord would not list the servers the player is in, so the game could not tell which clan they belong to. They were shown the "Discord didn\'t share your servers" page with a Try again button.', fix: 'Try signing in again in a minute.' };
     case 'no-clan-server': return { what: 'Not in a clan Discord server', why: 'The player signed in but is in none of the Discord servers that have a game here.', fix: "Join the clan's Discord server, then press Check again on the site." };
     case 'server-error': return { what: 'Sign-in hit a server error' + err, why: 'Something unexpected went wrong on the game server during sign-in' + err + '.', fix: 'Try again. If it keeps happening, look at the game server logs.' };
     case 'no-access': return { what: 'Tried to join but is not allowed in yet', why: 'Who can play is set to invite-only and the host has not let this player in.', fix: '' };
@@ -279,10 +279,10 @@ async function authCallback(env, req, url, ctx) {
       if (!c.guild || g) member.push(c.id);
       if (g && g.icon) icons[c.id] = `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=96`;
     }
-    // In none of the clan servers: back to the game page, which says their clan has no game yet.
+    // No clan server found: back to the game page. #noservers if Discord would not list their servers (it offers a retry), else #noclan (their clan has no game yet).
     if (!member.length) {
       await fail(guildsFailed ? 'discord-servers' : 'no-clan-server');
-      return Response.redirect(st.r.replace(/#.*$/, '') + '#noclan', 302);
+      return Response.redirect(st.r.replace(/#.*$/, '') + (guildsFailed ? '#noservers' : '#noclan'), 302);
     }
     // No picture of their own: Discord's default one for that account, so nobody shows as bare initials.
     let dflt = ''; try { dflt = `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(me.id) >> 22n) % 6n)}.png`; } catch (e) {}

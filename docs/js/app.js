@@ -3948,7 +3948,8 @@
       signin: ['Private game', "Sign in with Discord to see your clan's game."],
       pending: ["You're on the list", 'Thanks' + (g.user ? ', ' + g.user.name : '') + '. The host has your request and will let you in. Check back soon.'],
       choose: ['Pick your game', "You're in more than one clan server, so there's a game for each. You can switch any time with the icons at the top of the page."],
-      noclan: ['No game for your clan yet', "You're signed in, but none of your Discord servers has a game here yet. If you run a Beat Saber clan, message MSploit about a game for your server."]
+      noclan: ['No game for your clan yet', "You're signed in, but none of your Discord servers has a game here yet. If you run a Beat Saber clan, message MSploit about a game for your server."],
+      noservers: ["Discord didn't share your servers", "Discord didn't tell the game which servers you're in, so it can't find your clan's game. This is usually Discord being busy. Try again in a minute."]
     }[g.kind];
     var more = '<p class="gate-more">Running a Beat Saber clan? <a href="' + CLAN_DM + '" target="_blank" rel="noopener">Message MSploit</a> about a game for your server.</p>';
     var html = '<section class="gate-card' + (t ? '' : ' bsg-card') + '">' + (t ? '<svg class="gate-crow" viewBox="-36 -42 72 80" aria-hidden="true">' + R.hero(0, 0, 1, t) + '</svg>' : logo);
@@ -3958,10 +3959,12 @@
     else html += '<h2>' + esc(msg[0]) + '</h2><p>' + esc(msg[1]) + '</p>' + (t && g.startsAt && g.startsAt > Date.now() ? countdownHtml(g.startsAt, theme0(t)) : '') + '<div class="row" style="justify-content:center">';
     if (g.kind === 'signin') html += '<a class="btn discord" href="' + esc(g.loginUrl()) + '">' + DISCORD_ICON + 'Sign in with Discord</a>';
     if (g.kind === 'noclan') html += '<a class="btn discord" href="' + CLAN_DM + '" target="_blank" rel="noopener">' + DISCORD_ICON + 'Message MSploit</a><a class="btn ghost" href="' + esc(g.loginUrl()) + '">Check again</a>';
+    if (g.kind === 'noservers') html += '<a class="btn discord" href="' + esc(g.loginUrl()) + '">' + DISCORD_ICON + 'Try again</a>';
     if (g.kind === 'pending') html += '<button type="button" class="btn ghost" id="gateRetry">Check again</button><button type="button" class="btn link" id="gateOut">Sign out</button>';
     if (g.kind === 'down') html += '<button type="button" class="btn ghost" id="gateRetry">Try again</button>';
     html += '</div>';
     if (g.kind === 'signin' && !t) html += more;
+    if (g.kind === 'noservers') html += '<p class="gate-more">Still stuck? <a href="' + CLAN_DM + '" target="_blank" rel="noopener">Message MSploit</a> on Discord.</p>';
     if (g.kind === 'noclan') html += '<p class="gate-more">Just joined your clan\'s server? Check again to sign in once more.</p>';
     if (g.kind === 'choose') html += '<div class="clan-picks">' + g.clans.map(function (c) { return '<button type="button" class="clan-pick" data-clan="' + esc(c.id) + '">' + clanIcon(c, 'clan-big') + '<span>' + esc(c.name) + '</span></button>'; }).join('') + '</div>';
     html += '</section>';
@@ -4025,7 +4028,7 @@
 
   // Footer links to the other tools say which game the click came from (GoatCounter reads utm_campaign).
   function toolLinks(s) {
-    var camp = s.kind === 'choose' ? 'picker' : s.clan || (s.mode === 'demo' ? 'demo' : s.kind === 'signin' ? 'signed-out' : s.kind === 'noclan' ? 'no-clan' : 'site');
+    var camp = s.kind === 'choose' ? 'picker' : s.clan || (s.mode === 'demo' ? 'demo' : s.kind === 'signin' ? 'signed-out' : s.kind === 'noclan' ? 'no-clan' : s.kind === 'noservers' ? 'no-servers' : 'site');
     Array.prototype.forEach.call(document.querySelectorAll('#footTools a[data-tool]'), function (a) {
       try { var u = new URL(a.href); u.searchParams.set('utm_campaign', camp); a.href = u.toString(); } catch (e) {}
       a.addEventListener('click', function () { track('tool-' + a.dataset.tool + '-' + camp); });
