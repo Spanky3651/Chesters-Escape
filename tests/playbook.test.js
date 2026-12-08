@@ -274,6 +274,17 @@ for (const f of CODE) for (const l of lit(read(f))) {
   if (/\bTaco\b/.test(l.v) && f !== 'docs/js/fx.js') need(false, f, 'text names Taco, which Chester games would show: "' + l.v.slice(0, 80) + '"');
 }
 
+// ---- Finish words in code -----------------------------------------------------------------------------------
+// Getting out is an escape in Chester games and a finish in Taco games. Shared code takes those words from
+// C.finishWords (content.js), one set per family, so a new family only adds its set there. Text here that says
+// escape on its own would show in every family. Allowed: event and post ids ('escaped', 'escape'), the Escape
+// key, the built-in board id (chester-escape) and the old name and address (Chester's Escape, chesters-escape).
+for (const f of CODE) for (const l of lit(read(f))) {
+  if (/^(escaped?|Escape)$/.test(l.v)) continue;
+  const v = l.v.replace(/Chester's Escape|chesters?-escape/gi, '');
+  if (/\bescap(e|es|ed|ing)\b/i.test(v)) need(false, f, 'text says escape, which Taco games would show: use the finish words (fw() or C.finishWords): "' + l.v.slice(0, 80) + '"');
+}
+
 // ---- What the Worker loads from the site ------------------------------------------------------------------
 // The game server runs content.js and engine.js itself, so a change to either needs a Worker deploy. push.ps1
 // deploys when worker/, docs/js/content.js or docs/js/engine.js changed. A new file here needs adding there too.

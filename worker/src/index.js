@@ -728,7 +728,7 @@ export class Game extends DurableObject {
       fields.push({ name: '📝 How to join', value: `Open the game, sign in with Discord, paste your BeatLeader profile and pick the ${r} route.` + need, inline: false });
     }
     const card = this.card('Join ' + s.title, {
-      description: (t.tagline ? t.tagline + ' ' : '') + (E.isAcc(s) ? `Finish an AccSaber daily mission to unlock your d4 roll each day. Your first weekly mission each AccSaber week saves a bonus roll you can use on any day you're not sitting out. Dailies too hard? Everyone gets ${E.LIFELINES} lifelines to roll without one.` : 'Roll a d4 once a day and play the map you land on.') + ' Cards, shortcuts and setbacks along the way. First three to the ' + (t.goal || 'exit') + ' take the podium' + (s.settings.oneFinishPerDay !== false ? `, and only one player can ${t.family === 'taco' ? 'finish' : 'escape'} a day until it fills.` : '.') + (s.settings.exactFinish ? ' You need the exact roll to get out.' : ''),
+      description: (t.tagline ? t.tagline + ' ' : '') + (E.isAcc(s) ? `Finish an AccSaber daily mission to unlock your d4 roll each day. Your first weekly mission each AccSaber week saves a bonus roll you can use on any day you're not sitting out. Dailies too hard? Everyone gets ${E.LIFELINES} lifelines to roll without one.` : 'Roll a d4 once a day and play the map you land on.') + ' Cards, shortcuts and setbacks along the way. First three to the ' + (t.goal || 'exit') + ' take the podium' + (s.settings.oneFinishPerDay !== false ? `, and only one player can ${C.finishWords(t).verb} a day until it fills.` : '.') + (s.settings.exactFinish ? ' You need the exact roll to get out.' : ''),
       fields
     });
     if (this.shotFits()) card.image = { url: (this.env.GAME_PAGE || '').replace(/\/?$/, '/') + t.shot };
@@ -903,7 +903,7 @@ export class Game extends DurableObject {
         const list = (a) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
         const shown = near.slice(0, 5), who = list(shown.map((x) => `**${name(x.pid)}** (${x.left} away)`)) + (near.length > 5 ? ` and ${near.length - 5} more` : '');
         const next = this.meta.nextCutoff ? ` The next day starts <t:${sec(this.meta.nextCutoff)}:t>.` : '';
-        let text = `🏁 **Race to the ${goal}!** ${who} can ${near.length === 2 ? 'both' : 'all'} get out with one roll, but only one player can ${t.family === 'taco' ? 'finish' : 'escape'} a day. The first one out takes the spot, so ${E.isAcc(s) ? 'finish a daily mission and roll early' : 'roll early'}.${next}`;
+        let text = `🏁 **Race to the ${goal}!** ${who} can ${near.length === 2 ? 'both' : 'all'} get out with one roll, but only one player can ${C.finishWords(t).verb} a day. The first one out takes the spot, so ${E.isAcc(s) ? 'finish a daily mission and roll early' : 'roll early'}.${next}`;
         if (s.settings.exactFinish) text += '\n🎯 Exact rolls only: ' + shown.map((x) => `${name(x.pid)} needs a **${x.left}**`).join(', ') + '.';
         if (!(await postNow('race', text))) return;
         near.forEach((x) => { if (!f.raced.includes(x.pid)) f.raced.push(x.pid); });
@@ -1728,7 +1728,7 @@ export class Game extends DurableObject {
     const hostIds = hosts(this.env, this.clan());
     return this.pushTo((this.meta.push || []).filter((x) => (only ? only(x) : hostIds.includes(x.uid))), { ...msg, url: this.page('#host', 'push') });
   }
-  // Hosts hear about every finish: "P1 escaped!" (Taco games "P1 made it!"), "1st place on day 8 in <game>."
+  // Hosts hear about every finish: "P1 escaped!" (Taco games "P1 made it!", from C.finishWords), "1st place on day 8 in <game>."
   // Host switch: settings.finishPush, on unless set to false. It keeps its own place in the event log, so it
   // never waits on the Discord feed; a new game, a first run or an undo that took events back starts again
   // from the newest event, so nothing from before is pushed. A host who finishes isn't told about their own,
@@ -1744,12 +1744,12 @@ export class Game extends DurableObject {
     const fresh = s.events.filter((e) => e.id > m.finPush.ev && e.t === 'escaped');
     m.finPush.ev = last; this.dirty = true;
     if (s.settings.finishPush === false || !fresh.length) return;
-    const taco = (C.themes[s.themeId] || {}).hero === 'taco', hostIds = hosts(this.env, this.clan());
+    const did = C.finishWords(C.themes[s.themeId]).did, hostIds = hosts(this.env, this.clan());
     for (const e of fresh) {
       const p = s.players[e.pid]; if (!p) continue;
       const own = /^d\d+$/.test(e.pid) ? e.pid.slice(1) : null;
       const subs = (m.push || []).filter((x) => hostIds.includes(x.uid) && x.uid !== own && x.uid !== skip);
-      await this.pushTo(subs, { title: (p.name || 'Someone') + (taco ? ' made it!' : ' escaped!'), body: ordinal(e.place) + ' place on day ' + e.day + ' in ' + s.title + '.', tag: 'finish-' + e.pid });
+      await this.pushTo(subs, { title: (p.name || 'Someone') + ' ' + did + '!', body: ordinal(e.place) + ' place on day ' + e.day + ' in ' + s.title + '.', tag: 'finish-' + e.pid });
     }
   }
   async pushTo(subs, msg) {
@@ -1780,7 +1780,7 @@ export class Game extends DurableObject {
     }
     const mission = 'tell you when your daily mission unlocks your roll';
     if (user.isHost) {
-      const fin = s.settings.finishPush !== false ? ((C.themes[s.themeId] || {}).hero === 'taco' ? 'finishes' : 'escapes') : '';
+      const fin = s.settings.finishPush !== false ? C.finishWords(C.themes[s.themeId]).verbs : '';
       const host = acc ? 'This device will hear when someone signs up, asks to join' + (fin ? ', is waiting to get in or ' + fin + '.' : ' or is waiting to get in.') : 'This device will hear when someone signs up, is waiting to get in' + (fin ? ', has a run to approve or ' + fin + '.' : ' or has a run to approve.');
       return host + (mp && s.players[this.pidFor(user)] ? ' It will also ' + mission + '.' : '');
     }

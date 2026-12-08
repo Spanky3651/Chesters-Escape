@@ -986,11 +986,23 @@
     return true;
   }
 
+  // Finish words, one set per theme family. Chester games are an escape; Taco games are a trip, so players
+  // "make it" and "finish". Shared code (app.js, the Worker) takes every word about getting out from here and
+  // never writes "escape" itself: tests/playbook.test.js fails shared text that does. A new family adds its
+  // own set here, and tests/themes.test.js checks every family has every word.
+  var FINISH_WORDS = {
+    chester: { verb: 'escape', verbs: 'escapes', did: 'escaped', Did: 'Escaped', Bang: 'Escaped!', doing: 'escaping',
+      Col: 'Escapes', a: 'an escape', your: 'your escape', join: 'Join the escape', starts: 'The escape starts in' },
+    taco: { verb: 'finish', verbs: 'finishes', did: 'made it', Did: 'Made it', Bang: 'Made it!', doing: 'making it',
+      Col: 'Finishes', a: 'a finish', your: 'your finish', join: 'Join the game', starts: 'The game starts in' }
+  };
+  function finishWords(t) { return FINISH_WORDS[(t && t.family) || 'chester'] || FINISH_WORDS.chester; }
+
   root.CGContent = {
     CELL: CELL, PAD: PAD,
     boards: { 'chester-escape': buildBoard },
     mapSets: MAP_SETS, boardFor: boardFor, gameTitle: gameTitle, applyMapSet: applyMapSet,
-    themes: THEMES,
+    themes: THEMES, finishWords: finishWords, FINISH_WORDS: FINISH_WORDS,
     cardsFor: cardsFor, cardWords: WORDS,
     effectText: effectText, cardEffectText: cardEffectText, spaceEffectText: spaceEffectText, BLANK_MSG: BLANK_MSG
   };

@@ -28,6 +28,10 @@ for (const [id, t] of Object.entries(C.themes)) {
   need(t.palette && t.palette.accent, id, 'missing palette.accent (Discord card color)');
   for (const k of ['back', 'treasure', 'trick', 'task', 'fate']) need(t.card && t.card[k], id, 'missing card.' + k);
   for (const k of ['start', 'longer', 'riskier', 'escaped', 'results']) need(t.words && t.words[k], id, 'missing words.' + k);
+  // Finish words come from the family (C.finishWords): a new family needs its own full set in FINISH_WORDS.
+  const fwSet = C.FINISH_WORDS[t.family || 'chester'];
+  need(fwSet, id, 'family "' + (t.family || 'chester') + '" has no finish words: add a set to FINISH_WORDS in content.js');
+  if (fwSet) for (const k of Object.keys(C.FINISH_WORDS.chester)) need(fwSet[k], id, 'finish words for family "' + (t.family || 'chester') + '" miss ' + k);
   need(t.words && Array.isArray(t.words.card) && t.words.card.length === 2, id, 'words.card needs two words (the card-space label)');
   for (const k of ['longer', 'riskier']) need(t.routes && t.routes[k], id, 'missing routes.' + k + ' (route blurb)');
   for (const k of boardKinds) need(t.kinds && t.kinds[k] && t.kinds[k].title && t.kinds[k].icon, id, 'missing kinds.' + k + ' (an event on the board)');

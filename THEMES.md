@@ -23,11 +23,13 @@ Copy the closest existing theme and change it. Chester themes have no `family` (
 5. **Colors** in `docs/css/game.css`: a `body[data-theme="<look>"]` block (page colors and the title color). Skip if it reuses another look.
 6. **Every theme**: a notification icon at `docs/img/push/<id>.png` (192x192, the theme's character).
 7. **Map set** (Taco games): add it to `MAP_SETS` and set `mapSet`.
+8. **New family only**: its finish words (escape, finish, made it...) as a set in `FINISH_WORDS` in `content.js`. Shared code never writes these words itself; the tests fail any that does.
 
 ## Things that follow on their own
 
 - **Game name:** a game on a designer board uses the board's name (Host tools shows it everywhere, including Discord).
 - **AccSaber mode** wording, rules, buttons and posts.
+- **Finish words** (escape vs finish) come from the family's `FINISH_WORDS` set, everywhere: board, Host tools, How to play, Discord posts and pushes.
 - **Picture cards** from a theme `deck` and board art from the designer board file.
 
 ## Before players see it

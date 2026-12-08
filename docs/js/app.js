@@ -61,13 +61,9 @@
   function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
   // The game's name: a designer board's own name wins over the theme title (C.gameTitle).
   function gameName() { var s = st(); return (s && s.title) || C.gameTitle(s.themeId, s.board) || theme().title; }
-  // Finishing words: Chester games are an escape; Taco games are a trip, so players "make it" instead.
-  // Pass a theme id for another game's words (the Hall of fame's past games); without one it's this game's.
-  function fw(themeId) {
-    var taco = ((themeId && C.themes[themeId]) || theme()).hero === 'taco';
-    return taco ? { join: 'Join the game', starts: 'The game starts in', verb: 'finish', Did: 'Made it', did: 'made it', Col: 'Finishes', doing: 'making it' }
-      : { join: 'Join the escape', starts: 'The escape starts in', verb: 'escape', Did: 'Escaped', did: 'escaped', Col: 'Escapes', doing: 'escaping' };
-  }
+  // Finishing words (escape, finish...) come from the theme's family: C.finishWords in content.js. Never write
+  // them here. Pass a theme id for another game's words (the Hall of fame's past games); without one it's this game's.
+  function fw(themeId) { return C.finishWords((themeId && C.themes[themeId]) || theme()); }
   function spacesLeft(n) { return n + (n === 1 ? ' space' : ' spaces'); }
   function spaceName(sp) {
     if (!sp) return 'the start';
@@ -779,16 +775,17 @@
   var DISCORD_LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.3 5.3A17 17 0 0 0 15 4l-.5 1a15 15 0 0 0-5 0L9 4a17 17 0 0 0-4.3 1.3C2 9.3 1.3 13.2 1.6 17a17 17 0 0 0 5.2 2.6l1.1-1.8-1.8-.9.4-.3a12 12 0 0 0 11 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.2-2.6c.4-4.4-.7-8.3-3.1-11.7zM8.5 14.7c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1zm7 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1z"/></svg>';
   // How the Discord feed is doing: the last post, any problem since, and what's waiting, so a
   // quiet channel can be told apart from a broken one.
-  var FEED_KINDS = { moments: 'game moments', recap: 'the nightly recap', escape: 'an escape', start: 'the game start', end: 'the final results', day: 'the day-before countdown', hour: 'the one-hour countdown', lastcall: 'the last call', signups: 'sign-ups opening', race: 'a race for the exit', test: 'a test post' };
+  var FEED_KINDS = { moments: 'game moments', recap: 'the nightly recap', escape: null, start: 'the game start', end: 'the final results', day: 'the day-before countdown', hour: 'the one-hour countdown', lastcall: 'the last call', signups: 'sign-ups opening', race: 'a race for the exit', test: 'a test post' };
+  function feedKind(k) { return k === 'escape' ? fw().a : FEED_KINDS[k] || 'a post'; }   // finish words follow the theme
   function feedStatus(h) {
     if (!h) return '';
     var when = function (t) { return new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); }, now = Date.now(), out = [];
     var bad = h.err && (!h.ok || h.err.at > h.ok.at);
-    if (bad) out.push('<p class="feed-warn">\u26A0\uFE0F Discord didn\'t take ' + esc(FEED_KINDS[h.err.kind] || 'a post') + ' on ' + esc(when(h.err.at)) + (h.err.status ? ' (error ' + h.err.status + ')' : ' (no answer)') + '.' +
+    if (bad) out.push('<p class="feed-warn">\u26A0\uFE0F Discord didn\'t take ' + esc(feedKind(h.err.kind)) + ' on ' + esc(when(h.err.at)) + (h.err.status ? ' (error ' + h.err.status + ')' : ' (no answer)') + '.' +
       (h.waitUntil > now ? ' Posts pause until ' + esc(when(h.waitUntil)) + ', then pick up where they left off.' : h.err.status >= 400 && h.err.status < 500 && h.err.status !== 429 ? ' That post was skipped; the next one will try again.' : '') + '</p>');
-    var line = h.ok ? 'Last post: ' + esc(FEED_KINDS[h.ok.kind] || 'a post') + ', ' + esc(when(h.ok.at)) + '.' : 'Nothing has posted yet.';
+    var line = h.ok ? 'Last post: ' + esc(feedKind(h.ok.kind)) + ', ' + esc(when(h.ok.at)) + '.' : 'Nothing has posted yet.';
     if (h.queued) line += ' ' + h.queued + ' moment' + (h.queued === 1 ? '' : 's') + ' waiting' + (h.nextAt > now ? ', next post after ' + esc(when(h.nextAt)) : ', posting on the next check') + '.';
-    else if (h.ok && !bad && now - h.ok.at > 2 * 3600000) line += ' Quiet since then: ' + (E.isAcc(st()) ? '' : 'no clear at ' + Math.round((h.bigAcc || .95) * 100) + '% or better, ') + 'no big setback, lead change or escape.';
+    else if (h.ok && !bad && now - h.ok.at > 2 * 3600000) line += ' Quiet since then: ' + (E.isAcc(st()) ? '' : 'no clear at ' + Math.round((h.bigAcc || .95) * 100) + '% or better, ') + 'no big setback, lead change or ' + fw().verb + '.';
     if (h.outbox) line += ' ' + h.outbox + ' post' + (h.outbox === 1 ? '' : 's') + ' waiting to resend.';
     line += ' Today: ' + (h.today || 0) + ' of ' + (h.cap || 8) + ' moment posts.';
     out.push('<p class="feed-stat">' + line + '</p>');
@@ -988,7 +985,7 @@
       case 'claim': return { html: 'Asked the host to approve a run' + (e.url ? (isBLReplay(e.url) ? replayChip(e.url, e.id) : ' (<a href="' + esc(e.url) + '" target="_blank" rel="noopener">replay</a>)') : '') };
       case 'claim-rejected': return { html: 'The host could not confirm that run', cls: 'bad' };
       case 'lost-turn': return { html: 'Sat out this turn', cls: 'bad' };
-      case 'escaped': return { html: '<b>' + (t.hero === 'taco' ? 'Made it!' : 'Escaped!') + '</b> ' + ordinal(e.place) + ' place', cls: 'good' };
+      case 'escaped': return { html: '<b>' + fw().Bang + '</b> ' + ordinal(e.place) + ' place', cls: 'good' };
       case 'route': return { html: 'Took the ' + esc(s.board.routeInfo[e.route].name.toLowerCase()) };
       case 'join': return { html: 'Joined the game' };
       case 'shield': return { html: 'Protected from the next setback', cls: 'good' };
@@ -1156,7 +1153,7 @@
     });
     rxSeen = now;
     if (!news.length) return;
-    var n = news[news.length - 1], what = n.ev.t === 'cleared' ? 'your clear' : n.ev.t === 'escaped' ? (theme().hero === 'taco' ? 'your finish' : 'your escape') : /^(mission|weekly|lifeline-back)$/.test(n.ev.t) ? 'your mission' : 'your move';
+    var n = news[news.length - 1], what = n.ev.t === 'cleared' ? 'your clear' : n.ev.t === 'escaped' ? fw().your : /^(mission|weekly|lifeline-back)$/.test(n.ev.t) ? 'your mission' : 'your move';
     toast(news.length > 1 ? news.length + ' new reactions on your moments' : n.who + ' reacted ' + X.rxLabel(n.em, theme()) + ' to ' + what, 'good');
   }
 
@@ -1238,7 +1235,7 @@
     if (!p.route) html = ava + '<span class="mb-txt"><b>Pick your route</b><span>Longer or riskier</span></span><button type="button" class="btn small" id="mGo">Choose</button>';
     else if (s.status === 'finished') { var fr = (s.final || []).filter(function (r) { return r.pid === p.id; })[0]; html = ava + '<span class="mb-txt"><b>Game over</b><span>' + (fr ? 'You finished ' + ordinal(fr.place) : 'Final standings are in') + '</span></span><button type="button" class="btn small" id="mFinale">Standings</button>'; }
     else if (s.status === 'signup') html = ava + '<span class="mb-txt"><b>' + (s.startsAt ? 'Starts in <span data-countdown="' + s.startsAt + '">' + fmtLeft(s.startsAt - Date.now()) + '</span>' : 'Starting soon') + '</b><span>You\'re signed up</span></span>';
-    else if (p.finished) html = ava + '<span class="mb-txt"><b>' + (theme().hero === 'taco' ? 'Made it!' : 'Escaped!') + '</b><span>' + ordinal(p.finished.place) + ' place on day ' + p.finished.day + '</span></span>';
+    else if (p.finished) html = ava + '<span class="mb-txt"><b>' + fw().Bang + '</b><span>' + ordinal(p.finished.place) + ' place on day ' + p.finished.day + '</span></span>';
     else if (p.tasks.length) {
       var claimed = p.claims.length >= p.tasks.length;
       html = ava + '<span class="mb-txt"><b>Play !bsr ' + esc(p.tasks[0].bsr[0]) + '</b><span>' + (claimed ? 'Waiting for the host' : (p.tasks.length > 1 ? p.tasks.length + ' maps to clear' : 'Then check BeatLeader')) + '</span></span>' +
@@ -2462,7 +2459,7 @@
       tip('🔗', acc ? 'Moved by a card or event? Whatever you land on that way (back to start, lose a turn, move spaces, cards) is skipped.' : 'Moved by a card or event? Play the space if it\'s a map. Anything else you land on that way (back to start, lose a turn, move spaces, cards) is skipped.') +
       tip('🏁', 'First to the ' + esc(t.goal) + ' wins. Everyone else plays on for their place.') +
       (s.settings.exactFinish ? tip('🎯', 'You need the exact roll to reach the ' + esc(t.goal) + '. Roll higher and you stay where you are. A card or event that would take you there stops you at the gate instead.') : '') +
-      (s.settings.oneFinishPerDay !== false ? tip('🚪', 'The podium ' + (fw().verb === 'escape' ? 'escapes' : 'finishes') + ' one a day: if someone got out today, you wait at the gate' + (s.settings.exactFinish ? ' and need exactly a 1 to walk out' : ' until your next roll') + '. Once the top 3 are out, anyone can ' + fw().verb + ' any day.') : '') +
+      (s.settings.oneFinishPerDay !== false ? tip('🚪', 'The podium ' + fw().verbs + ' one a day: if someone got out today, you wait at the gate' + (s.settings.exactFinish ? ' and need exactly a 1 to walk out' : ' until your next roll') + '. Once the top 3 are out, anyone can ' + fw().verb + ' any day.') : '') +
       (s.endsAt && s.status !== 'finished' ? tip('⏳', 'The game ends <b>' + esc(startWhen(s.endsAt)) + '</b>. Not out by then? You\'re placed by how close you got, fewest spaces left first. Players tied on spaces share a place.') : '') + '</ul>';
     var extras = '<ul class="hw-tips">' +
       tip('<span class="hw-rx">' + RX_ICON + '</span>', 'Tap the smiley in the game thread to react to other players. Press and hold a reaction to see who sent it.') +
@@ -3066,7 +3063,7 @@
   }
   function endSection(s) {
     var running = s.status === 'running';
-    return '<section class="hsec"><h3>End of the game</h3><p>' + (s.endsAt ? 'The game locks <b>' + esc(startWhen(s.endsAt)) + '</b>, in <span data-countdown="' + s.endsAt + '">' + fmtLeft(s.endsAt - Date.now()) + '</span>. Standings freeze then.' : 'No end time. The game runs until everyone escapes.') + '</p>' +
+    return '<section class="hsec"><h3>End of the game</h3><p>' + (s.endsAt ? 'The game locks <b>' + esc(startWhen(s.endsAt)) + '</b>, in <span data-countdown="' + s.endsAt + '">' + fmtLeft(s.endsAt - Date.now()) + '</span>. Standings freeze then.' : 'No end time. The game runs until everyone ' + fw().verbs + '.') + '</p>' +
       '<label class="start-field"><span>End time</span><input type="datetime-local" id="endEdit" value="' + (s.endsAt ? toLocalInput(s.endsAt) : '') + '"></label>' +
       '<div class="row"><button type="button" class="btn small" data-h="setend">Save end time</button>' + (s.endsAt ? '<button type="button" class="btn small ghost" data-h="clearend">Clear end time</button>' : '') +
       (running ? '<button type="button" class="btn small danger" data-h="endnow">End the game now</button>' : '') + '</div></section>';
@@ -3100,10 +3097,11 @@
   // Each tab only shows what makes sense for where the game is: sign-ups, running, or over.
   var hostTab = 'today';
   var HOST_TABS = [['today', 'Today'], ['players', 'Players'], ['game', 'Game'], ['stats', 'Stats'], ['alerts', 'Alerts']];
-  var POST_LIST = [
+  // A function, not a list: the Moments wording uses this game's finish words.
+  function postList() { return [
     ['Countdowns', [['signups', 'When sign-ups open'], ['day', '24 hours before the start, with everyone signed up'], ['hour', 'One hour before the start'], ['start', 'When the game starts'], ['lastcall', '24 hours before the end'], ['end', 'When the game ends, with the top 3']]],
-    ['Moments', [['escape', 'Someone escapes'], ['leader', 'Someone takes the lead (once a day at most)'], ['setback', 'Big setbacks: back to the start, or 5 or more spaces back'], ['big', 'Clears at 95% or better'], ['gate', 'Someone reaches the exit but has to wait at the gate'], ['race', 'Two or more players can reach the exit with one roll (while only one can escape a day)']]]
-  ];
+    ['Moments', [['escape', 'Someone ' + fw().verbs], ['leader', 'Someone takes the lead (once a day at most)'], ['setback', 'Big setbacks: back to the start, or 5 or more spaces back'], ['big', 'Clears at 95% or better'], ['gate', 'Someone reaches the exit but has to wait at the gate'], ['race', 'Two or more players can reach the exit with one roll (while only one can ' + fw().verb + ' a day)']]]
+  ]; }
   function themeOptions(s, id) {
     return '<select id="' + id + '">' + Object.keys(C.themes).filter(function (k) { return (C.themes[k].family || 'chester') === (theme().family || 'chester'); }).map(function (k) { return '<option value="' + k + '"' + (k === s.themeId ? ' selected' : '') + '>' + esc(C.themes[k].name) + '</option>'; }).join('') + '</select>';
   }
@@ -3115,7 +3113,7 @@
       '<label class="start-field"><span>End time (optional)</span><input type="datetime-local" id="newEnd"></label>' +
       '<label class="check"><input type="checkbox" id="newHide" checked> <span>Hide the board until sign-ups open. Players see a "?" board and nobody can join until the reveal.</span></label>' +
       '<label class="start-field"><span>Open sign-ups and reveal on (optional)</span><input type="datetime-local" id="newReveal"></label>' +
-      '<p class="why">With the board hidden, the game waits in sign-ups until the reveal, even without a start time. With a start time, sign-ups open now and the first roll unlocks then. Leave it empty to start right away. Day 1 lasts until the next ' + esc(cutoffLabel(s)) + ' cutoff, so a ' + esc(cutoffLabel(s)) + ' start gives everyone a full first day. With an end time, the game locks then and the standings freeze; without one it runs until everyone escapes.</p><div class="row">' +
+      '<p class="why">With the board hidden, the game waits in sign-ups until the reveal, even without a start time. With a start time, sign-ups open now and the first roll unlocks then. Leave it empty to start right away. Day 1 lasts until the next ' + esc(cutoffLabel(s)) + ' cutoff, so a ' + esc(cutoffLabel(s)) + ' start gives everyone a full first day. With an end time, the game locks then and the standings freeze; without one it runs until everyone ' + fw().verbs + '.</p><div class="row">' +
       '<button type="button" class="btn small" data-h="newgame">Start the next game</button>' + (designerBoard() ? '<button type="button" class="btn small ghost" data-h="loadboard">Start it on the designer board</button>' : '') + '</div>' +
       '<h4 class="hsub">Start fresh instead</h4><p>Clears everyone off the board and empties the thread, so the next game opens with nobody signed up. It uses the theme and times above.</p>' +
       '<div class="row"><button type="button" class="btn small danger" data-h="cleargame" data-f="new">Clear the old game</button></div></section>';
@@ -3288,7 +3286,7 @@
       var fin = s.final || E.ranking(s);
       T.players += '<section class="hsec"><h3>Final standings</h3>' + (fin.length ? '<table class="ptable"><tbody>' + fin.map(function (r) {
         var p = s.players[r.pid]; if (!p) return '';
-        return '<tr data-pname="' + esc(p.name.toLowerCase()) + '"><td><b>' + ordinal(r.place) + '</b></td><td><b>' + esc(p.name) + '</b></td><td class="why">' + (r.escaped ? 'Escaped day ' + r.day : r.left + ' to go') + '</td></tr>';
+        return '<tr data-pname="' + esc(p.name.toLowerCase()) + '"><td><b>' + ordinal(r.place) + '</b></td><td><b>' + esc(p.name) + '</b></td><td class="why">' + (r.escaped ? fw().Did + ' day ' + r.day : r.left + ' to go') + '</td></tr>';
       }).join('') + '</tbody></table>' : '<p>Nobody played this game.</p>') + '</section>';
     }
     if (ac) {
@@ -3309,7 +3307,7 @@
     if (!over) T.game += endSection(s);
     T.game += '<section class="hsec"><h3>Rules' + (over ? ' <span class="why">for the next game</span>' : '') + '</h3>' +
       '<label class="check"><input type="checkbox" data-set="exactFinish"' + (s.settings.exactFinish ? ' checked' : '') + '> <span>Exact roll needed to ' + fw().verb + '</span></label>' +
-      '<label class="check"><input type="checkbox" data-set="oneFinishPerDay"' + (s.settings.oneFinishPerDay !== false ? ' checked' : '') + '> <span>Podium escapes one per day (after the top 3, anyone can escape)</span></label>' +
+      '<label class="check"><input type="checkbox" data-set="oneFinishPerDay"' + (s.settings.oneFinishPerDay !== false ? ' checked' : '') + '> <span>Podium ' + fw().verbs + ' one per day (after the top 3, anyone can ' + fw().verb + ')</span></label>' +
       (E.isAcc(s) ? '' : '<label class="check"><input type="checkbox" data-set="oneRollPerDay"' + (s.settings.oneRollPerDay ? ' checked' : '') + '> <span>One roll per day</span></label>') +   // AccSaber mode sets the rolls itself
       (theme().family === 'taco' && !E.isAcc(s) ? '' : '<label class="check"><input type="checkbox" data-set="accsaber"' + (E.isAcc(s) ? ' checked' : '') + (running ? ' disabled' : '') + '> <span>' + (running ? '<b>Locked while the game runs.</b> ' : '') + 'AccSaber mode: no maps. One AccSaber daily mission unlocks the day\'s roll, the first weekly mission each week adds a bonus roll, and the day turns over at AccSaber\'s reset (' + esc(new Date(E.nextCutoff({ timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 })).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + ' your time)</span></label>') + '</section>';
     if (!over) {
@@ -3324,8 +3322,8 @@
       var dc = store.discord, off = dc.hooked ? '' : ' disabled';
       T.alerts += '<section class="hsec"><h3>Discord posts</h3>' +
         (dc.hooked ? '<p>Automatic posts to the game channel. All of them start off.</p>' + feedStatus(dc.health) : '<p class="why">No channel webhook is set up for this game yet, so nothing can post. Add the webhook to the Worker first.</p>') +
-        POST_LIST.map(function (g) {
-          return '<h4 class="hsub">' + g[0] + (g[0] === 'Moments' ? ' <span class="why">up to ' + ((dc.health && dc.health.cap) || 8) + ' a day, ' + ((dc.health && dc.health.gapH) || 2) + ' hours apart; escapes always post</span>' : '') + '</h4>' + g[1].filter(function (k) { return !(k[0] === 'big' && E.isAcc(st())); }).map(function (k) {   // AccSaber games have no map clears
+        postList().map(function (g) {
+          return '<h4 class="hsub">' + g[0] + (g[0] === 'Moments' ? ' <span class="why">up to ' + ((dc.health && dc.health.cap) || 8) + ' a day, ' + ((dc.health && dc.health.gapH) || 2) + ' hours apart; ' + fw().Col.toLowerCase() + ' always post</span>' : '') + '</h4>' + g[1].filter(function (k) { return !(k[0] === 'big' && E.isAcc(st())); }).map(function (k) {   // AccSaber games have no map clears
             return '<label class="check"><input type="checkbox" data-post="' + k[0] + '"' + (dc[k[0]] ? ' checked' : '') + off + '> <span>' + esc(k[1]) + '</span></label>';
           }).join('');
         }).join('') +
@@ -3334,7 +3332,7 @@
     T.alerts += '<section class="hsec"><h3>' + (E.isAcc(s) ? 'Player notifications' : 'Roll reminders') + (over ? ' <span class="why">for the next game</span>' : '') + '</h3><label class="start-field"><span>Push reminder for players who turn on notifications</span><select id="remindSel"><option value=""' + (E.remindHour(s) == null ? ' selected' : '') + '>Off</option>' +
       [17, 18, 19, 20, 21, 22].map(function (h) { return '<option value="' + h + '"' + (E.remindHour(s) === h ? ' selected' : '') + '>' + hourLabel(h) + ' in each player\'s own time</option>'; }).join('') + '</select></label>' +
       (E.isAcc(s) ? '<label class="check"><input type="checkbox" id="missionPushBox"' + (missionPush(s) ? ' checked' : '') + '> <span><b>Mission pushes.</b> Tell players when the game finds their daily mission, a weekly bonus roll or a lifeline back. Only players with notifications on get them.</span></label>' : '') + '</section>';
-    T.alerts += '<section class="hsec"><h3>Host notifications' + (over ? ' <span class="why">for the next game</span>' : '') + '</h3><label class="check"><input type="checkbox" id="finishPushBox"' + (s.settings.finishPush !== false ? ' checked' : '') + '> <span><b>Finish pushes.</b> Tell the hosts when a player ' + (theme().hero === 'taco' ? 'finishes' : 'escapes') + ', with their place. Hosts get them on devices with notifications on for this game.</span></label></section>';
+    T.alerts += '<section class="hsec"><h3>Host notifications' + (over ? ' <span class="why">for the next game</span>' : '') + '</h3><label class="check"><input type="checkbox" id="finishPushBox"' + (s.settings.finishPush !== false ? ' checked' : '') + '> <span><b>Finish pushes.</b> Tell the hosts when a player ' + fw().verbs + ', with their place. Hosts get them on devices with notifications on for this game.</span></label></section>';
     T.alerts += '<section class="hsec"><h3>Notifications on this device</h3><div id="pushBox" class="push-box" data-kind="host"><p>Checking this device.</p></div></section>';
 
     var html = '<div class="htabs" role="tablist">' + HOST_TABS.map(function (t) {
@@ -3513,7 +3511,7 @@
   // if they play) get the evening reminder when a roll or map is still waiting.
   // AccSaber games push players when the game finds their daily mission (host switch, on unless turned off).
   // The end of the host's "you'll get a notification when..." line: finishes too unless the host turned finish pushes off.
-  function hostPushTail() { var s = st(); return !s || !s.settings || s.settings.finishPush === false ? 'is waiting to get in or asks you to approve a run' : 'is waiting to get in, asks you to approve a run or ' + (theme().hero === 'taco' ? 'finishes' : 'escapes'); }
+  function hostPushTail() { var s = st(); return !s || !s.settings || s.settings.finishPush === false ? 'is waiting to get in or asks you to approve a run' : 'is waiting to get in, asks you to approve a run or ' + fw().verbs; }
   function missionPush(s) { return !!s && E.isAcc(s) && s.settings.missionPush !== false; }
   // Something for a player to turn notifications on for: roll reminders or mission pushes.
   function pushOffer(s) { return E.remindHour(s) != null || missionPush(s); }
