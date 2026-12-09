@@ -606,7 +606,7 @@
     if (!skullInCard()) return;
     var skN = hostTodo().total;
     if (!sk) {
-      sk = document.createElement('button'); sk.type = 'button'; sk.className = 'nav-btn icon host-btn me-skull'; sk.id = 'meTools'; sk.title = 'Host tools'; sk.innerHTML = SKULL;
+      sk = document.createElement('button'); sk.type = 'button'; sk.className = 'nav-btn icon host-btn me-skull'; sk.id = 'meTools'; sk.title = 'Host tools (H)'; sk.setAttribute('aria-keyshortcuts', 'H'); sk.innerHTML = SKULL;
       // The first time the skull shows on this page load, its jaw opens and shuts once.
       if (!skullSaidHi) { skullSaidHi = true; setTimeout(function () { sk.classList.add('hello'); setTimeout(function () { sk.classList.remove('hello'); }, 650); }, 700); }
     }
@@ -625,7 +625,7 @@
       if (adminCard()) {
         var todo = hostTodo().total;
         el.innerHTML = '<h2 class="admin-head">' + (store.user ? avatarHtml({ id: 'd' + store.user.id, name: store.user.name, avatar: store.user.avatar }, 'admin-ava') : '') + '<span>' + esc(store.user ? store.user.name : 'Host') + '</span> <span class="admin-badge">Admin</span></h2><p class="lede">You\'re running this game, not playing in it. Runs to approve and the game setup are in Host tools.</p>' +
-          '<div class="row"><button type="button" class="btn host-btn' + (todo ? ' todo' : '') + '" id="meTools"' + (todo ? ' aria-label="Host tools, ' + todo + ' waiting on you"' : '') + '>' + SKULL + '<span>Host tools</span>' + (todo ? '<span class="nav-badge" aria-hidden="true">' + todo + '</span>' : '') + '</button><button type="button" class="btn ghost" id="meHost">User log</button><button type="button" class="btn ghost" id="meStats">Stats</button></div>';
+          '<div class="row"><button type="button" class="btn host-btn' + (todo ? ' todo' : '') + '" id="meTools" title="Host tools (H)" aria-keyshortcuts="H"' + (todo ? ' aria-label="Host tools, ' + todo + ' waiting on you"' : '') + '>' + SKULL + '<span>Host tools</span>' + (todo ? '<span class="nav-badge" aria-hidden="true">' + todo + '</span>' : '') + '</button><button type="button" class="btn ghost" id="meHost">User log</button><button type="button" class="btn ghost" id="meStats">Stats</button></div>';
         return;
       }
       if (store.mode === 'live' && store.user && !store.canPlay) {
@@ -3833,6 +3833,20 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { if ($('replayDock') && !$('replayDock').hidden) { closeReplay(); return; } if (!$('rxPop').hidden) { closeRx(); return; } if (!$('remPop').hidden) closeRem(); else if (!$('modal').hidden) closeModal(); else if (!$('spacePop').hidden) closeSpace(); else if (!$('hostDrawer').hidden) closeHost(); }
       if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('.board-svg .sp')) { e.preventDefault(); openSpace(e.target.closest('.sp').dataset.id, e.target.closest('.sp')); }
+    });
+    // H opens Host tools, or closes them if they're open (hosts only). Not while typing, with a modifier
+    // held, or with a dialog or popup open. Opening goes through the visible skull so it still laughs.
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'h' && e.key !== 'H') return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !store || !store.isHost) return;
+      var a = document.activeElement;
+      if (a && (/INPUT|SELECT|TEXTAREA/.test(a.tagName) || a.isContentEditable)) return;
+      var busy = ['modal', 'spacePop', 'rxPop', 'remPop', 'clanPop', 'replayDock', 'rollStage', 'scoreOverlay', 'cardOverlay', 'winOverlay'].some(function (id) { var el = $(id); return el && !el.hidden; });
+      if (busy || replaying) return;
+      e.preventDefault();
+      if (!$('hostDrawer').hidden) { closeHost(); return; }
+      var sk = !$('hostBtn').hidden ? $('hostBtn') : $('meTools');
+      if (sk) sk.click(); else openHost();
     });
     document.addEventListener('input', function (e) {
       if (e.target.id === 'pSearch') { playerQuery = e.target.value; filterPlayers(); }

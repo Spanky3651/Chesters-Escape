@@ -285,6 +285,19 @@ for (const f of CODE) for (const l of lit(read(f))) {
   if (/\bescap(e|es|ed|ing)\b/i.test(v)) need(false, f, 'text says escape, which Taco games would show: use the finish words (fw() or C.finishWords): "' + l.v.slice(0, 80) + '"');
 }
 
+// ---- Host tools shortcut ------------------------------------------------------------------------------
+// On a computer, H opens Host tools or closes them (hosts only), skipped while typing or with a dialog open.
+{
+  const app = read('docs/js/app.js'), html = read('docs/index.html');
+  const h = (app.match(/\/\/ H opens Host tools[\s\S]*?\n    \}\);/) || [''])[0];
+  need(!!h, 'app.js', 'the H shortcut for Host tools is missing');
+  need(/store\.isHost/.test(h), 'app.js', 'the H shortcut must be for hosts only');
+  need(/INPUT\|SELECT\|TEXTAREA/.test(h), 'app.js', 'the H shortcut must not fire while typing');
+  need(/closeHost\(\)/.test(h) && /openHost\(\)|\.click\(\)/.test(h), 'app.js', 'the H shortcut must both open and close Host tools');
+  need(/'modal'/.test(h) && /'clanPop'/.test(h), 'app.js', 'the H shortcut must wait while a dialog or the game menu is open');
+  need(/id="hostBtn"[^>]*title="Host tools \(H\)"/.test(html), 'index.html', 'the Host tools button tooltip should mention H');
+}
+
 // ---- What the Worker loads from the site ------------------------------------------------------------------
 // The game server runs content.js and engine.js itself, so a change to either needs a Worker deploy. push.ps1
 // deploys when worker/, docs/js/content.js or docs/js/engine.js changed. A new file here needs adding there too.
