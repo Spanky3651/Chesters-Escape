@@ -3848,6 +3848,34 @@
       var sk = !$('hostBtn').hidden ? $('hostBtn') : $('meTools');
       if (sk) sk.click(); else openHost();
     });
+    var hostScrollTo = null, hostScrollT = 0;
+    // With Host tools open, Left and Right go to the previous or next tab (wrapping round) and Up and Down
+    // scroll the drawer. Not while typing or choosing in a field, with a modifier held, or with a dialog on top.
+    document.addEventListener('keydown', function (e) {
+      var k = e.key;
+      if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowDown') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented || $('hostDrawer').hidden) return;
+      var a = document.activeElement;
+      if (a && (/SELECT|TEXTAREA/.test(a.tagName) || a.isContentEditable || (a.tagName === 'INPUT' && !/^(checkbox|button|submit)$/.test(a.type)))) return;
+      var busy = ['modal', 'spacePop', 'rxPop', 'remPop', 'clanPop', 'replayDock', 'rollStage', 'scoreOverlay', 'cardOverlay', 'winOverlay'].some(function (id) { var el = $(id); return el && !el.hidden; });
+      if (busy) return;
+      e.preventDefault();
+      if (k === 'ArrowUp' || k === 'ArrowDown') {
+        // Quick taps add up: each one moves on from where the last smooth scroll is heading, not where it has got to.
+        var hb = $('hostBody'), max = hb.scrollHeight - hb.clientHeight;
+        hostScrollTo = Math.max(0, Math.min(max, (hostScrollTo === null ? hb.scrollTop : hostScrollTo) + (k === 'ArrowDown' ? 80 : -80)));
+        hb.scrollTo({ top: hostScrollTo, behavior: e.repeat ? 'auto' : 'smooth' });
+        clearTimeout(hostScrollT); hostScrollT = setTimeout(function () { hostScrollTo = null; }, 450);
+        return;
+      }
+      if (e.repeat) return;
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('#hostBody .htab'));
+      if (!tabs.length) return;
+      var i = tabs.findIndex(function (b) { return b.dataset.tab === hostTab; });
+      var next = tabs[(i + (k === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      showHostTab(next.dataset.tab);
+      if (a && a.classList && a.classList.contains('htab')) next.focus();
+    });
     document.addEventListener('input', function (e) {
       if (e.target.id === 'pSearch') { playerQuery = e.target.value; filterPlayers(); }
       else if (e.target.dataset && e.target.dataset.posfor) { e.target.dataset.touched = '1'; hostDest(e.target.dataset.posfor); }

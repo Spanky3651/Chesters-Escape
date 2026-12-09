@@ -287,6 +287,7 @@ for (const f of CODE) for (const l of lit(read(f))) {
 
 // ---- Host tools shortcut ------------------------------------------------------------------------------
 // On a computer, H opens Host tools or closes them (hosts only), skipped while typing or with a dialog open.
+// With them open, Left and Right change tabs and Up and Down scroll the drawer.
 {
   const app = read('docs/js/app.js'), html = read('docs/index.html');
   const h = (app.match(/\/\/ H opens Host tools[\s\S]*?\n    \}\);/) || [''])[0];
@@ -295,6 +296,13 @@ for (const f of CODE) for (const l of lit(read(f))) {
   need(/INPUT\|SELECT\|TEXTAREA/.test(h), 'app.js', 'the H shortcut must not fire while typing');
   need(/closeHost\(\)/.test(h) && /openHost\(\)|\.click\(\)/.test(h), 'app.js', 'the H shortcut must both open and close Host tools');
   need(/'modal'/.test(h) && /'clanPop'/.test(h), 'app.js', 'the H shortcut must wait while a dialog or the game menu is open');
+  const ar = (app.match(/\/\/ With Host tools open, Left and Right[\s\S]*?\n    \}\);/) || [''])[0];
+  need(!!ar, 'app.js', 'the arrow keys for Host tools are missing');
+  need(/hostDrawer'\)\.hidden\) return/.test(ar), 'app.js', 'the Host tools arrow keys must only work with the drawer open');
+  need(/SELECT\|TEXTAREA/.test(ar) && /checkbox/.test(ar), 'app.js', 'the Host tools arrow keys must leave text boxes, lists and radio buttons alone');
+  need(/showHostTab\(/.test(ar) && /\.length\) % tabs\.length/.test(ar), 'app.js', 'Left and Right must change the Host tools tab, wrapping round');
+  need(/hostBody'\)[\s\S]*scrollTo\(/.test(ar), 'app.js', 'Up and Down must scroll the Host tools drawer');
+  need(/'modal'/.test(ar), 'app.js', 'the Host tools arrow keys must wait while a dialog is open');
   need(/id="hostBtn"[^>]*title="Host tools \(H\)"/.test(html), 'index.html', 'the Host tools button tooltip should mention H');
 }
 
