@@ -559,6 +559,7 @@
   var kickAt = 0, starting = false;
   function tickCountdowns() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-ago]'), function (el) { var t = visitAgo(Number(el.dataset.ago)); if (el.textContent !== t) el.textContent = t; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-fago]'), function (el) { var t = (/^sign-up/.test(el.textContent) ? 'sign-up \u00B7 ' : '') + feedAgo(Number(el.dataset.fago)); if (el.textContent !== t) el.textContent = t; });
     var ar = store && store.accRead;
     Array.prototype.forEach.call(document.querySelectorAll('[data-accread]'), function (el) {
       if (el.classList.contains('acc-miss')) { var mt = el.querySelector('.acc-miss-t'), m = accMissNow() ? accMissText() : ''; if (mt && m && mt.textContent !== m) mt.textContent = m; return; }
@@ -1065,13 +1066,28 @@
   // On phones the thread is part of the page (no box scrolling inside the page): it shows the newest 8, so Standings
   // isn't pushed far down, and grows by 25 with Show more.
   var feedLimit = 8;
+  // Thread times: how long ago, kept current by tickCountdowns; the full date and time on hover. Day lines carry the date.
+  function feedDate(t) { return new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); }
+  function feedAgo(t) {
+    var m = Math.floor((Date.now() - t) / 60000), h = Math.floor(m / 60), d = new Date(t), y = new Date(Date.now() - 86400000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + 'm ago';
+    if (h < 24 && d.toDateString() === new Date().toDateString()) return h + 'h ago';
+    if (d.toDateString() === y.toDateString() || h < 24) return 'Yesterday';
+    return feedDate(t);
+  }
+  function feedWhen(e) {
+    if (!e.at) return '<span class="when">' + (e.pre ? 'sign-up' : 'day ' + e.day) + '</span>';
+    var full = new Date(e.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return '<span class="when" data-fago="' + e.at + '" title="' + esc(full + (e.pre ? ', sign-up' : ', day ' + e.day)) + '">' + (e.pre ? 'sign-up \u00B7 ' : '') + feedAgo(e.at) + '</span>';
+  }
   function renderFeed() {
     var s = st(), list = $('feed'), html = '', lastDay = null, shown = 0, cap = isPhone() ? feedLimit : 120, more = false;
     var evs = s.events.slice().reverse();
     for (var i = 0; i < evs.length; i++) {
       if (shown >= cap) { more = true; break; }
       var e = evs[i];
-      if (e.t === 'day') { if (feedMode === 'all') html += '<li class="dayline">Day ' + e.day + ' begins</li>'; continue; }
+      if (e.t === 'day') { if (feedMode === 'all') html += '<li class="dayline">Day ' + e.day + (e.at ? ' \u00B7 ' + esc(feedDate(e.at)) : ' begins') + '</li>'; continue; }
       if (e.t === 'begin') { html += '<li class="dayline"><span>' + dayIcon('flag') + 'The game starts. Day 1 begins</span></li>'; continue; }
       if (e.t === 'maps-swapped') { html += '<li class="dayline"><span>' + dayIcon('map') + 'The board has a new map list. Every space has a new map, and clears already logged still count</span></li>'; continue; }
       if (e.t === 'made-up') { if (e.n) html += '<li class="dayline"><span>' + dayIcon('gift') + 'Day ' + e.day + ' was cut short by the clock change, so ' + e.n + (e.n === 1 ? ' player who' : ' players who') + ' didn\'t roll in it ' + (e.n === 1 ? 'gets' : 'get') + ' a bonus roll today' + (store.me && (e.pids || []).indexOf(store.me) >= 0 ? ', including you' : '') + '</span></li>'; continue; }
@@ -1081,7 +1097,7 @@
       var rxh = rxRow(e), nActs = (rxh.match(/class="(rx-add|fd-share)"/g) || []).length;
       html += '<li data-ev="' + e.id + '"' + (nActs ? ' class="has-acts' + (nActs > 1 ? ' two' : '') + '"' : '') + '><span class="ic" aria-hidden="true">' + feedIcon(e, x) + '</span><span>' +
         (feedMode === 'all' && p ? '<span class="who">' + esc(p.name) + '</span> ' : '') +
-        '<span class="' + (x.cls || '') + '">' + x.html + '</span> <span class="when">' + (e.pre ? 'sign-up' : 'day ' + e.day) + '</span>' + rxh + '</span></li>';
+        '<span class="' + (x.cls || '') + '">' + x.html + '</span> ' + feedWhen(e) + rxh + '</span></li>';
       shown++;
     }
     if (more && isPhone()) html += '<li class="feed-more"><button type="button" class="btn small ghost" id="feedMore">Show more</button></li>';
