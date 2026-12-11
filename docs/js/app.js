@@ -804,7 +804,7 @@
     var t = theme(), last = E.exitIndex(s, p), left = last - p.pos, sides = s.settings.dieSides || 4;
     if (p.pos < 0 || left < 1 || left > sides) return '';
     var lines = [];
-    if (s.settings.exactFinish) lines.push(['🎯', 'The ' + esc(t.goal) + ' is <b>' + left + '</b> away. You need exactly a <b>' + left + '</b> to get out. Roll higher and you stay where you are.']);
+    if (s.settings.exactFinish) lines.push(['🎯', 'The ' + esc(t.goal) + ' is <b>' + left + '</b> away. You need exactly a <b>' + left + '</b> to get out.' + (left < sides ? ' Roll higher and you stay where you are.' : '')]);
     else lines.push(['🏁', 'The ' + esc(t.goal) + ' is <b>' + left + '</b> away. ' + (left === 1 ? 'Any roll' : 'Any roll of ' + left + (left < sides ? ' or more' : '')) + ' gets you out.']);
     if (s.settings.oneFinishPerDay !== false && s.finishOrder.length < 3) {
       var today = s.finishOrder.filter(function (pid) { var q = s.players[pid]; return q && q.finished && q.finished.day === s.day; })[0];
