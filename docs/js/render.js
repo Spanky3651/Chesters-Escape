@@ -845,7 +845,13 @@
       inner += '<text y="' + (r * .36) + '" text-anchor="middle" font-family="Atkinson Hyperlegible, Arial, sans-serif" font-weight="700" font-size="' + (r * .9) + '" fill="#fff">' + esc(initials(p.name)) + '</text>';
       if (p.avatar) inner += '<image href="' + esc(pic(p.avatar)) + '" x="' + (-r) + '" y="' + (-r) + '" width="' + (2 * r) + '" height="' + (2 * r) + '" clip-path="url(#' + clipId + ')" preserveAspectRatio="xMidYMid slice" onerror="this.remove()"/>';
       if (me) inner += '<circle r="' + (r + 6.5) + '" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="4 4" class="me-ring"/>';
-      if (p.finished) inner += '<text y="' + (-r - 6) + '" text-anchor="middle" font-size="' + (r * .9) + '">\uD83C\uDF89</text>';
+      // Finished: a place badge on the bottom-left (the online dot sits bottom-right, the crown top-right).
+      // Gold, silver and bronze for the podium, plain gray after that.
+      if (p.finished && p.finished.place) {
+        var pl = p.finished.place, MEDAL = [['#EF9F27', '#412402'], ['#C9CED6', '#2C2C2C'], ['#D85A30', '#fff']];
+        var mc = MEDAL[pl - 1] || ['#5E5E5E', '#fff'], br = Math.max(6.5, r * .42), bx = (-r * .74).toFixed(1), by = (r * .74).toFixed(1);
+        inner += '<g class="place-badge" transform="translate(' + bx + ',' + by + ')"><circle r="' + br.toFixed(1) + '" fill="' + mc[0] + '" stroke="#1a1d18" stroke-width="1.5"/><text y="' + (br * .36).toFixed(1) + '" text-anchor="middle" font-family="Atkinson Hyperlegible, Arial, sans-serif" font-weight="700" font-size="' + (br * (pl > 9 ? .95 : 1.15)).toFixed(1) + '" fill="' + mc[1] + '">' + pl + '</text></g>';
+      }
       if (opts.online && opts.online[pid]) inner += '<circle class="on-dot" cx="' + (r * .74).toFixed(1) + '" cy="' + (r * .74).toFixed(1) + '" r="' + (r * .27).toFixed(1) + '"/>';
       if (fl.crown === pid) inner += '<g class="crown" transform="translate(' + (r * .62).toFixed(1) + ',' + (-r * .78).toFixed(1) + ') rotate(20)"><text text-anchor="middle" font-size="' + (r * 1.05).toFixed(1) + '" y="' + (r * .3).toFixed(1) + '">\uD83D\uDC51</text></g>';
       inner += '<title>' + esc(p.name) + '</title>';
