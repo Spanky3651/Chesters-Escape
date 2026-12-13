@@ -785,9 +785,11 @@
       var key = Math.round(xy.x) + ',' + Math.round(xy.y);
       (groups[key] = groups[key] || []).push({ pid: pid, x: xy.x, y: xy.y });
     });
+    // Finished players sit in podium order (1st first, then 2nd, 3rd...), everyone else after them.
+    function place(pid) { var f = s.players[pid].finished; return f && f.place ? f.place : 999; }
     var out = {};
     Object.keys(groups).forEach(function (k) {
-      var g = groups[k], n = g.length;
+      var g = groups[k].sort(function (a, b) { return place(a.pid) - place(b.pid); }), n = g.length;
       if (n >= PILE_AT) {
         var vis = g.slice().sort(function (a, b) { return (b.pid === me) - (a.pid === me); }).slice(0, FAN.length);
         g.forEach(function (it) {
