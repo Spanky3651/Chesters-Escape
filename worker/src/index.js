@@ -496,6 +496,15 @@ export class Game extends DurableObject {
       this.meta = (await ctx.storage.get('meta')) || {};
       this.visits = (await ctx.storage.get('visits')) || [];
       this.undoList = (await ctx.storage.get('undoList')) || [];
+      // A game already running: an open map the player already cleared becomes a bonus map (Dec 13 2026).
+      // The host's last undo still works afterwards (its seq moves along with the swap).
+      if (this.state) {
+        const pre = this.state.seq, top = this.undoList[this.undoList.length - 1];
+        if (E.swapRepeats(this.state)) {
+          await ctx.storage.put('state', this.state);
+          if (top && top.post === pre) { top.post = this.state.seq; await ctx.storage.put('undoList', this.undoList); }
+        }
+      }
       const was = JSON.stringify([this.state, this.meta, this.visits]);
       // Hall of fame rows from before pictures were kept there get them from the finished game.
       await this.fillHallPics();
@@ -1467,6 +1476,7 @@ export class Game extends DurableObject {
           const old = blFix(JSON.parse(raw));
           old.seq = Math.max(old.seq || 0, s.seq) + 1;   // keep counting up so pages and event ids stay in order
           this.state = old; this.meta.nextCutoff = top.cut;
+          E.swapRepeats(old);   // the state undone to may still hold a map the player has since cleared
           this.undoList.pop(); await this.ctx.storage.delete('undo:' + top.id);
           const below = this.undoList[this.undoList.length - 1];
           if (below && below.post === top.pre) below.post = old.seq;

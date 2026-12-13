@@ -493,7 +493,7 @@
       case 'map':
       case 'task':
         if (isAcc(s)) break;
-        addTask(s, p, { bsr: sp.bsr || [], space: sp.id, kind: sp.kind || null, source: 'space' });
+        spaceTask(s, p, sp, ctx && ctx.rng);
         break;
       case 'card':
         if (chained) { emit(s, p, { t: 'rest', reason: 'no-chain-card', space: sp.id }); break; }
@@ -560,12 +560,53 @@
     return true;
   }
 
+  // True when this player already cleared one of these maps in this game. p.clearedMaps keeps every
+  // cleared key (the event log only keeps the newest events); the log covers clears from before it existed.
+  function clearedBefore(s, p, keys) {
+    var want = {};
+    (keys || []).forEach(function (k) { want[String(k).toLowerCase()] = 1; });
+    function hit(k) { return want[String(k).toLowerCase()]; }
+    return (p.clearedMaps || []).some(hit) || s.events.some(function (e) { return e.t === 'cleared' && e.pid === p.id && (e.bsr || []).some(hit); });
+  }
+
+  // A map space's map. Landing on a space whose map this player already cleared gives a bonus map in
+  // its place, so nobody has to play (and beat their score on) the same song twice (Dec 13 2026).
+  // With no bonus map to give, the space's own map stays.
+  function spaceTask(s, p, sp, rng) {
+    if (sp.bsr && sp.bsr.length && clearedBefore(s, p, sp.bsr)) {
+      var keys = pickBonus(s, rng, p);
+      if (keys.length) return addTask(s, p, { bsr: keys, space: sp.id, bonus: true, source: 'bonus', repeat: true });
+    }
+    return addTask(s, p, { bsr: sp.bsr || [], space: sp.id, kind: sp.kind || null, source: 'space' });
+  }
+
+  // Games already running: an open space map this player already cleared becomes a bonus map.
+  // A map already sent to the host stays until the host rules on it. Returns how many changed.
+  function swapRepeats(s, rng) {
+    if (!s || isAcc(s) || s.status !== 'running') return 0;
+    var n = 0;
+    s.order.forEach(function (pid) {
+      var p = s.players[pid];
+      if (!p || p.finished) return;
+      p.tasks.slice().forEach(function (t) {
+        if (t.source !== 'space' || !clearedBefore(s, p, t.bsr)) return;
+        if (p.claims.some(function (c) { return c.task === t.id; })) return;
+        var keys = pickBonus(s, rng, p);
+        if (!keys.length) return;
+        p.tasks = p.tasks.filter(function (x) { return x !== t; });
+        addTask(s, p, { bsr: keys, space: t.space || null, bonus: true, source: 'bonus', repeat: true });
+        n++;
+      });
+    });
+    return n;
+  }
+
   function addTask(s, p, task) {
     task.id = 't' + (++s.seq);
     task.since = now();
     task.day = s.day;
     p.tasks.push(task);
-    emit(s, p, { t: 'task', task: task.id, bsr: task.bsr, space: task.space || null, card: task.card || null, bonus: task.bonus || undefined });
+    emit(s, p, { t: 'task', task: task.id, bsr: task.bsr, space: task.space || null, card: task.card || null, bonus: task.bonus || undefined, repeat: task.repeat || undefined });
     return task;
   }
 
@@ -650,6 +691,7 @@
       var had = {};
       s.events.forEach(function (e) { if (e.t === 'task' && e.pid === p.id) (e.bsr || []).forEach(function (k) { had[String(k).toLowerCase()] = 1; }); });
       p.tasks.forEach(function (t) { (t.bsr || []).forEach(function (k) { had[String(k).toLowerCase()] = 1; }); });
+      (p.clearedMaps || []).forEach(function (k) { had[k] = 1; });
       var fresh = pool.filter(function (k) { return !had[String(k).toLowerCase()]; });
       if (fresh.length) pool = fresh;
     }
@@ -664,6 +706,8 @@
     if (i < 0) throw err('no-task', 'That map is already cleared.');
     var t = p.tasks.splice(i, 1)[0];
     p.claims = p.claims.filter(function (c) { return c.task !== taskId; });
+    var done = p.clearedMaps || (p.clearedMaps = []);
+    (t.bsr || []).forEach(function (k) { k = String(k).toLowerCase(); if (done.indexOf(k) < 0) done.push(k); });
     emit(s, p, { t: 'cleared', task: t.id, bsr: t.bsr, space: t.space || null, card: t.card || null, proof: proof || { by: 'host' } });
     return t;
   }
@@ -822,7 +866,7 @@
       if (ctx && ctx.steps) ctx.steps.push(p.pos);
       emit(s, p, { t: 'gate-closed' });
       var wait = spaceAt(s, p);   // waiting on a map space: play that map today
-      if (wait && !isAcc(s) && (wait.type === 'map' || wait.type === 'task') && wait.bsr && wait.bsr.length) addTask(s, p, { bsr: wait.bsr, space: wait.id, kind: wait.kind || null, source: 'space' });
+      if (wait && !isAcc(s) && (wait.type === 'map' || wait.type === 'task') && wait.bsr && wait.bsr.length) spaceTask(s, p, wait, ctx && ctx.rng);
       return;
     }
     p.tasks = []; p.claims = [];
@@ -1139,7 +1183,11 @@
       if (!p || p.finished) return;
       p.tasks.forEach(function (t) {
         var old = (t.bsr || []).slice(), nw = null, sp = t.space && s.board.spaces[t.space];
-        if ((t.source === 'space' || (!t.source && !t.bonus && !t.card)) && sp && sp.bsr && sp.bsr.length) nw = sp.bsr.slice();
+        if ((t.source === 'space' || (!t.source && !t.bonus && !t.card)) && sp && sp.bsr && sp.bsr.length) {
+          nw = sp.bsr.slice();
+          // The space's new song is one this player already cleared: a bonus map instead, as on landing.
+          if (clearedBefore(s, p, nw)) { var b = pickBonus(s, rng, p); if (b.length) { nw = b; t.source = 'bonus'; t.bonus = true; t.repeat = true; delete t.kind; } }
+        }
         else if (old.length && old.every(function (k) { return oldBonus[String(k).toLowerCase()]; })) nw = pickBonus(s, rng, p);
         if (!nw || !nw.length || nw.join() === old.join()) return;
         if (p.claims.some(function (c) { return c.task === t.id; })) { t.swapLater = nw; return; }
@@ -1180,7 +1228,7 @@
   var E = {
     VERSION: VERSION, makeUpShortDay: makeUpShortDay, swapMaps: swapMaps, DEFAULTS: DEFAULTS,
     createGame: createGame, swapCards: swapCards, sameCards: sameCards, addPlayer: addPlayer, removePlayer: removePlayer, clearPlayers: clearPlayers, react: react, reactor: reactor, REACTIONS: REACTIONS, LEGACY_REACTIONS: LEGACY_REACTIONS, signupsOpen: signupsOpen, isHidden: isHidden, hide: hide, reveal: reveal, chooseRoute: chooseRoute,
-    canRoll: canRoll, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate,
+    canRoll: canRoll, swapRepeats: swapRepeats, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate,
     completeTask: completeTask, claimTask: claimTask, rejectClaim: rejectClaim, matchScores: matchScores, improveClears: improveClears, diffLabel: diffLabel, fillModes: fillModes, assumeStandard: assumeStandard,
     setPosition: setPosition, hostCard: hostCard, resetPlayer: resetPlayer,
     routeOf: routeOf, spaceAt: spaceAt, progress: progress, remaining: remaining, sameTrack: sameTrack, sameTrackLeft: sameTrackLeft, passedOver: passedOver, exitIndex: exitIndex,

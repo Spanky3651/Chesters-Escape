@@ -150,7 +150,7 @@ assert.strictEqual(cardsSeen.size, 20);
           const sp = p.pos >= 0 ? s.board.spaces[E.routeOf(s, p)[p.pos]] : null;
           const lostByCard = s.events.slice(before).some((e) => e.t === 'skip' && e.card && e.pid === id);
           if (!p.finished && !p.extraRoll && !(sp && sp.type === 'safe')) assert(p.tasks.length > 0 || lostByCard, 'roll ended without a map on ' + (sp ? sp.type : 'start'));
-          if (lostByCard && !p.extraRoll) assert(!s.events.slice(before).some((e) => e.t === 'task' && e.bonus), 'a lose-a-turn card gives no bonus map');
+          if (lostByCard && !p.extraRoll) assert(!s.events.slice(before).some((e) => e.t === 'task' && e.bonus && !e.repeat), 'a lose-a-turn card gives no bonus map');
           if (sp && sp.type === 'safe' && !p.tasks.length) safe++;
           const b = s.events.slice(before).find((e) => e.t === 'task' && e.bonus);
           if (b) { bonus++; const k = sp ? sp.type : 'start'; why[k] = (why[k] || 0) + 1; }
@@ -718,6 +718,50 @@ console.log('all engine tests passed');
   assert.strictEqual(M('cg.seenHow.acc', '', '1'), '1');
   assert.strictEqual(M('cg.seenHow', null, null), null);
   console.log('seen flags merge ok');
+}
+// A map space whose map this player already cleared gives a bonus map in its place (Dec 13 2026).
+{
+  const s = newGame('cemetery', seeded(7));
+  E.addPlayer(s, { id: 'a', name: 'a' }); E.addPlayer(s, { id: 'b', name: 'b' });
+  E.chooseRoute(s, 'a', 'longer'); E.chooseRoute(s, 'b', 'longer');
+  E.startGame(s);
+  const route = s.board.routes.longer, idx = route.findIndex((id) => s.board.spaces[id].type === 'map' && (s.board.spaces[id].bsr || []).length);
+  const sp = s.board.spaces[route[idx]], pa = s.players.a, pb = s.players.b;
+  const landOn = (p) => { p.tasks = []; p.claims = []; p.pos = idx - 1; E.setPosition(s, p.id, idx, { apply: true }); };
+  landOn(pa);
+  assert.strictEqual(pa.tasks.length, 1); assert.deepStrictEqual(pa.tasks[0].bsr, sp.bsr, 'first landing: the space map'); assert.strictEqual(pa.tasks[0].source, 'space');
+  E.completeTask(s, 'a', pa.tasks[0].id, { by: 'host' });
+  landOn(pa);
+  const t = pa.tasks[0];
+  assert.strictEqual(pa.tasks.length, 1); assert.strictEqual(t.source, 'bonus'); assert(t.bonus && t.repeat, 'second landing: a bonus map');
+  assert(s.board.bonusMaps.includes(t.bsr[0]), 'from the bonus pool'); assert.strictEqual(t.space, sp.id);
+  const ev = s.events.filter((e) => e.t === 'task' && e.pid === 'a').pop(); assert(ev.bonus && ev.repeat);
+  landOn(pb);
+  assert.deepStrictEqual(pb.tasks[0].bsr, sp.bsr, 'another player still gets the space map');
+  // No bonus pool: the space's map stays.
+  const keep = s.board.bonusMaps; s.board.bonusMaps = [];
+  landOn(pa); assert.deepStrictEqual(pa.tasks[0].bsr, sp.bsr, 'no bonus maps: the space map stays');
+  s.board.bonusMaps = keep;
+  // Games already running: swapRepeats turns an open repeat into a bonus map, once, and leaves claims alone.
+  pa.tasks = [{ id: 'tx', bsr: sp.bsr.slice(), space: sp.id, source: 'space', since: 1, day: s.day }];
+  pb.tasks = [{ id: 'ty', bsr: sp.bsr.slice(), space: sp.id, source: 'space', since: 1, day: s.day }];
+  assert.strictEqual(E.swapRepeats(s), 1, 'only the player who cleared it');
+  assert.strictEqual(pa.tasks.length, 1); assert.strictEqual(pa.tasks[0].source, 'bonus'); assert.strictEqual(pa.tasks[0].space, sp.id);
+  assert.deepStrictEqual(pb.tasks[0].bsr, sp.bsr);
+  assert.strictEqual(E.swapRepeats(s), 0, 'runs once');
+  pa.tasks = [{ id: 'tz', bsr: sp.bsr.slice(), space: sp.id, source: 'space', since: 1, day: s.day }]; pa.claims = [{ task: 'tz', at: 1 }];
+  assert.strictEqual(E.swapRepeats(s), 0, 'a map sent to the host waits for the host');
+  // Clears that fell out of the event log still count (p.clearedMaps).
+  pa.claims = []; s.events = s.events.filter((e) => e.t !== 'cleared');
+  assert(pa.clearedMaps.includes(String(sp.bsr[0]).toLowerCase()));
+  landOn(pa); assert.strictEqual(pa.tasks[0].source, 'bonus', 'clears kept on the player, not just the log');
+  // A board map swap that gives an open space map an already-cleared song gives a bonus map instead.
+  const other = s.board.spaces[route.find((id, i) => i !== idx && s.board.spaces[id].type === 'map' && (s.board.spaces[id].bsr || []).length)];
+  pa.tasks = [{ id: 'tw', bsr: other.bsr.slice(), space: other.id, source: 'space', since: 1, day: s.day }];
+  const nb = JSON.parse(JSON.stringify(s.board)); nb.spaces[other.id].bsr = sp.bsr.slice();
+  const ch = E.swapMaps(s, nb, 'swap-1');
+  assert.strictEqual(pa.tasks[0].source, 'bonus'); assert(s.board.bonusMaps.includes(pa.tasks[0].bsr[0])); assert(ch.a[0].bonus);
+  console.log('repeat map space gives a bonus map ok');
 }
 require('./themes.test.js');
 require('./playbook.test.js');
