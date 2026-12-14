@@ -799,22 +799,30 @@
     // AccSaber games have no maps: "Plowed paths, more maps." reads "Plowed paths."
     return E.isAcc(s) ? out.replace(/,? (and )?more maps\b/i, '') : out;
   }
-  // Within one roll of the exit: say what it takes to get out, and whether the gate is open today.
+  // Within one roll of the exit: a big "N to go", the roll that gets you out, and under it whether the gate is open today.
   function nearExit(s, p) {
-    var t = theme(), last = E.exitIndex(s, p), left = last - p.pos, sides = s.settings.dieSides || 4;
+    var last = E.exitIndex(s, p), left = last - p.pos, sides = s.settings.dieSides || 4, exact = s.settings.exactFinish;
     if (p.pos < 0 || left < 1 || left > sides) return '';
-    var lines = [];
-    if (s.settings.exactFinish) lines.push(['🎯', 'The ' + esc(t.goal) + ' is <b>' + left + '</b> away. You need exactly a <b>' + left + '</b> to get out.' + (left < sides ? ' Roll higher and you stay where you are.' : '')]);
-    else lines.push(['🏁', 'The ' + esc(t.goal) + ' is <b>' + left + '</b> away. ' + (left === 1 ? 'Any roll' : 'Any roll of ' + left + (left < sides ? ' or more' : '')) + ' gets you out.']);
+    var head, sub = '', bot = '';
+    if (exact) { head = 'Roll exactly a <em>' + left + '</em>'; sub = left < sides ? 'Anything higher and you stay put.' : 'A lower roll moves you closer.'; }
+    else if (left === 1) head = 'Any roll gets you out';
+    else { head = 'Roll a <em>' + left + '</em>' + (left < sides ? ' or more' : ''); sub = 'A lower roll moves you closer.'; }
     if (s.settings.oneFinishPerDay !== false && s.finishOrder.length < 3) {
       var today = s.finishOrder.filter(function (pid) { var q = s.players[pid]; return q && q.finished && q.finished.day === s.day; })[0];
       var close = Object.keys(s.players).filter(function (pid) { var q = s.players[pid]; if (pid === p.id || !q.route || q.finished || q.pos < 0) return false; var l = E.exitIndex(s, q) - q.pos; return l >= 1 && l <= sides; }).map(function (pid) { return s.players[pid].name; });
+      var nm = function (n) { return '<span class="ne-name">' + esc(n) + '</span>'; };
       // Already one space short: today's roll can't move them, whatever it is. Further back: reaching the exit stops
       // them one short, and with Exact roll on they still need exactly a 1 from there.
-      if (today) lines.push(['🚪', '<b>' + esc(s.players[today].name) + '</b> got out today, so the gate is closed until tomorrow. ' + (left === 1 ? 'You\'re one space short already, so today\'s roll keeps you where you are.' : 'Reach it today and you wait one space short' + (s.settings.exactFinish ? ' and need exactly a 1 to walk out.' : ' and walk out on your next roll.'))]);
-      else lines.push(['🚪', 'Only one player can ' + fw().verb + ' a day until the podium is full.' + (close.length ? ' <b>' + close.slice(0, 2).map(esc).join('</b> and <b>') + '</b>' + (close.length > 2 ? ' and others' : '') + (close.length === 1 ? ' is' : ' are') + ' also within a roll, so rolling early matters.' : '')]);
+      if (today) {
+        if (left === 1) { head = 'Gate closed today'; sub = (exact ? 'Roll exactly a 1' : 'Any roll gets you out') + ' tomorrow.'; }
+        bot = nm(s.players[today].name) + ' got out today, so the gate is closed until tomorrow.' + (left === 1 ? ' Today\'s roll keeps you where you are.' : ' Reach it today and you wait one space short' + (exact ? ' and need exactly a 1 to walk out.' : ' and walk out on your next roll.'));
+      } else {
+        var more = close.length - 2;
+        bot = '<b>One ' + esc(fw().a.replace(/^an? /, '')) + ' a day</b> until the podium is full.' + (close.length ? ' ' + (close.length === 1 ? nm(close[0]) + ' is' : nm(close[0]) + (more > 0 ? ', ' + nm(close[1]) + ' and ' + more + ' more' : ' and ' + nm(close[1])) + ' are') + ' close too, so roll early.' : '');
+      }
     }
-    return '<div class="near-exit">' + lines.map(function (l) { return '<p><span aria-hidden="true">' + l[0] + '</span><span>' + l[1] + '</span></p>'; }).join('') + '</div>';
+    return '<div class="near-exit"><div class="ne-top"><div class="ne-num"><strong>' + left + '</strong><small>to go</small></div><div class="ne-copy"><b>' + head + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div></div>' +
+      (bot ? '<p class="ne-gate">' + bot + '</p>' : '') + '</div>';
   }
   function rollTitle(c) { return { task: 'Play your map', rolled: 'Rolled for today', skip: 'Turn lost', 'not-running': 'Waiting', finished: fw().Did, mission: 'Do a daily mission', paused: 'Paused' }[c.code] || 'Not yet'; }
   // A lost turn waiting after today's roll pushes the next roll past tomorrow.
