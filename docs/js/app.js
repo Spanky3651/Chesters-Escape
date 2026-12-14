@@ -799,7 +799,8 @@
     // AccSaber games have no maps: "Plowed paths, more maps." reads "Plowed paths."
     return E.isAcc(s) ? out.replace(/,? (and )?more maps\b/i, '') : out;
   }
-  // Within one roll of the exit: a big "N to go", the roll that gets you out, and under it whether the gate is open today.
+  // Within one roll of the exit: a big "N to go", the roll that gets you out (or "Gate closed today" when someone got out
+  // today), and under it whether the gate is open today.
   function nearExit(s, p) {
     var last = E.exitIndex(s, p), left = last - p.pos, sides = s.settings.dieSides || 4, exact = s.settings.exactFinish;
     if (p.pos < 0 || left < 1 || left > sides) return '';
@@ -814,8 +815,10 @@
       // Already one space short: today's roll can't move them, whatever it is. Further back: reaching the exit stops
       // them one short, and with Exact roll on they still need exactly a 1 from there.
       if (today) {
-        if (left === 1) { head = 'Gate closed today'; sub = (exact ? 'Roll exactly a 1' : 'Any roll gets you out') + ' tomorrow.'; }
-        bot = nm(s.players[today].name) + ' got out today, so the gate is closed until tomorrow.' + (left === 1 ? ' Today\'s roll keeps you where you are.' : ' Reach it today and you wait one space short' + (exact ? ' and need exactly a 1 to walk out.' : ' and walk out on your next roll.'));
+        // The headline never names a roll that would get them out today: there isn't one.
+        head = 'Gate closed today';
+        if (left === 1) { sub = (exact ? 'Roll exactly a 1' : 'Any roll gets you out') + ' tomorrow.'; bot = nm(s.players[today].name) + ' got out today, so the gate is closed until tomorrow. Today\'s roll keeps you where you are.'; }
+        else { sub = 'Rolling only moves you closer. You can get out from tomorrow.'; bot = nm(s.players[today].name) + ' got out today.'; }
       } else {
         var more = close.length - 2;
         bot = '<b>One ' + esc(fw().a.replace(/^an? /, '')) + ' a day</b> until the podium is full.' + (close.length ? ' ' + (close.length === 1 ? nm(close[0]) + ' is' : nm(close[0]) + (more > 0 ? ', ' + nm(close[1]) + ' and ' + more + ' more' : ' and ' + nm(close[1])) + ' are') + ' close too, so roll early.' : '');
