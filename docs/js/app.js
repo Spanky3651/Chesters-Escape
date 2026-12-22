@@ -1951,6 +1951,12 @@
       (p.blId ? '<a class="btn ghost" href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener">BeatLeader profile</a>' : '') + '</div>',
       null, { cls: 'pcard', focusClose: true });
   }
+  // Confetti behind a card: the Hall of fame spotlight and the Game over popup. Same scatter every time.
+  function confettiBits() {
+    var seed = 7, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }, bits = '';
+    for (var c = 0; c < 40; c++) { var x = rnd() * 100, y = rnd() * 80, w = 4 + rnd() * 4, h = 8 + rnd() * 6, op = .45 + rnd() * .45, rot = Math.round(rnd() * 180); bits += '<rect x="' + x.toFixed(1) + '%" y="' + y.toFixed(1) + '%" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.5" fill="' + ['#f2c046', '#e8792a', '#8cc152', '#cfd6df', '#ff8a65'][c % 5] + '" opacity="' + op.toFixed(2) + '" style="transform:rotate(' + rot + 'deg)"/>'; }
+    return '<svg class="hf-conf" width="100%" height="100%" aria-hidden="true">' + bits + '</svg>';
+  }
   // ---- hall of fame: every finished game in this clan, and the all-time table ----
   function openHall() {
     var hall = (store.hall || []).slice().reverse(), totals = E.hallTotals(store.hall || []).slice(0, 10);
@@ -1963,8 +1969,6 @@
     var did = function (t, g) { return t.escaped ? fw(g.themeId).Did + ' day ' + t.day : t.left + ' to go'; };
     // The newest game in the spotlight: its top 3 in laurels, the winner in the middle, confetti behind.
     var spot = function (g) {
-      var seed = 7, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }, bits = '';
-      for (var c = 0; c < 40; c++) { var x = rnd() * 100, y = rnd() * 80, w = 4 + rnd() * 4, h = 8 + rnd() * 6, op = .45 + rnd() * .45, rot = Math.round(rnd() * 180); bits += '<rect x="' + x.toFixed(1) + '%" y="' + y.toFixed(1) + '%" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.5" fill="' + ['#f2c046', '#e8792a', '#8cc152', '#cfd6df', '#ff8a65'][c % 5] + '" opacity="' + op.toFixed(2) + '" style="transform:rotate(' + rot + 'deg)"/>'; }
       var laurel = function (col) {
         var l = '';
         for (var k = 0; k < 8; k++) { var a = 115 + k * 17, r = a * Math.PI / 180, lx = (50 + 43 * Math.cos(r)).toFixed(1), ly = (50 + 43 * Math.sin(r)).toFixed(1), rx = (100 - lx).toFixed(1);
@@ -1979,7 +1983,7 @@
       };
       var top = g.top || [], order = [1, 0, 2].filter(function (i) { return top[i]; });
       var out = (g.all || []).filter(function (r) { return r.escaped; }).length;
-      return '<div class="hf-spot"><svg class="hf-conf" width="100%" height="100%" aria-hidden="true">' + bits + '</svg>' +
+      return '<div class="hf-spot">' + confettiBits() +
         '<div class="hf-kick">' + esc(g.title) + ' · ' + esc(when(g.endedAt)) + rm(g) + '</div>' +
         '<div class="hf-trio">' + order.map(function (i) { return card(top[i], i); }).join('') + '</div>' +
       (top.length > 3 ? '<div class="hf-also">Also on the podium: ' + top.slice(3).map(function (t) { return '<b>' + esc(t.name) + '</b> (' + ordinal(t.place) + ')'; }).join(', ') + '</div>' : '') +
@@ -1994,23 +1998,23 @@
       spot(hall[0]) + (hall.length > 1 ? '<h3 class="hw-h">Earlier games</h3><div class="hf-games">' + hall.slice(1).map(older).join('') + '</div>' : '') +
       '<h3 class="hw-h">All time</h3><table class="hf-table"><thead><tr><th>Player</th><th>Wins</th><th>Podiums</th><th>' + fw().Col + '</th><th>Games</th></tr></thead><tbody>' +
       totals.map(function (t, i) { return '<tr class="' + (i < 3 ? 'hf-t' + (i + 1) : '') + (t.pid === store.me ? ' me' : '') + '"><td><span class="hf-who"><span class="hf-rank' + (i < 3 ? ' g' + (i + 1) : '') + '">' + (i + 1) + '</span>' + ava(t, 'hf-tava') + '<span>' + esc(t.name) + '</span></span></td><td>' + t.wins + '</td><td>' + t.podiums + '</td><td>' + t.escapes + '</td><td>' + t.games + '</td></tr>'; }).join('') + '</tbody></table>';
-    modal('🏆 Hall of fame', html, hallFall, { cls: 'hall', focusClose: true });
+    modal('🏆 Hall of fame', html, function (body) { confettiFall(body.querySelector('.hf-spot')); }, { cls: 'hall', focusClose: true });
   }
-  // The spotlight's confetti drifts down the card for as long as the hall is open: each piece falls from
+  // The confetti drifts down the card for as long as the popup is open: each piece falls from
   // above the card to below it, swaying and turning, on its own speed and start so they never move in step.
-  function hallFall(body) {
+  // `slow` stretches the fall on a tall card, so a long list of players doesn't speed it up.
+  function confettiFall(box, slow) {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var spot = body.querySelector('.hf-spot');
-    if (!spot || !spot.animate) return;
-    var h = spot.getBoundingClientRect().height;
-    Array.prototype.forEach.call(spot.querySelectorAll('.hf-conf rect'), function (el, i) {
+    if (!box || !box.animate) return;
+    var h = box.getBoundingClientRect().height, k = slow ? Math.max(1, h / 450) : 1;
+    Array.prototype.forEach.call(box.querySelectorAll('rect'), function (el, i) {
       var rot = parseFloat((el.style.transform.match(/-?[\d.]+/) || [0])[0]) || 0;
-      var y = parseFloat(el.getAttribute('y')) / 100 * h, dur = 5000 + (i * 37 % 40) * 100, sway = 6 + i * 13 % 10;
+      var y = parseFloat(el.getAttribute('y')) / 100 * h, dur = (5000 + (i * 37 % 40) * 100) * k, sway = 6 + i * 13 % 10;
       el.animate([
         { transform: 'translate(0,' + (-y - 20) + 'px) rotate(' + rot + 'deg)' },
         { transform: 'translate(' + sway + 'px,' + ((h + 20) / 2 - y) + 'px) rotate(' + (rot + 180) + 'deg)' },
         { transform: 'translate(0,' + (h + 20 - y) + 'px) rotate(' + (rot + 360) + 'deg)' }
-      ], { duration: dur, delay: -(i * 530 % dur), iterations: Infinity, easing: 'linear' });
+      ], { duration: dur, delay: -(i * 530 * k % dur), iterations: Infinity, easing: 'linear' });
     });
   }
   function openBadges(pid) {
@@ -2328,13 +2332,14 @@
     var rest = fin.slice(3).map(function (r) { var p = s.players[r.pid]; return '<li' + (r.pid === store.me ? ' class="me"' : '') + '><span class="place">' + ordinal(r.place) + '</span>' + esc(p.name) + '<span class="why">' + esc(line(r)) + '</span></li>'; }).join('');
     var mine = fin.filter(function (r) { return r.pid === store.me; })[0];
     var winner = fin[0] && s.players[fin[0].pid];
-    modal('Game over', '<div class="finale"><p class="lede">' + (winner ? esc(winner.name) + (fin[0].escaped ? ' reached the ' + esc(t.goal) + ' first.' : ' got closest to the ' + esc(t.goal) + '.') : 'The final standings are in.') + '</p>' +
+    modal('Game over', '<div class="finale">' + confettiBits() + '<p class="lede">' + (winner ? esc(winner.name) + (fin[0].escaped ? ' reached the ' + esc(t.goal) + ' first.' : ' got closest to the ' + esc(t.goal) + '.') : 'The final standings are in.') + '</p>' +
       '<div class="podium">' + podium + '</div>' + (rest ? '<ol class="finale-rest">' + rest + '</ol>' : '') +
       (mine ? '<p class="finale-me">You finished <b>' + ordinal(mine.place) + '</b>' + (mine.escaped ? ', ' + fw().doing + ' on day ' + mine.day : ', ' + spacesLeft(mine.left) + ' out') + '.</p>' : '') +
       '<div class="row"><button type="button" class="btn" data-finale-close>Back to the board</button><button type="button" class="btn ghost" data-hall>\uD83C\uDFC6 Hall of fame</button></div></div>',
       function (body) {
         body.querySelector('[data-finale-close]').onclick = closeModal;
-      });
+        confettiFall(body.querySelector('.finale > .hf-conf'), true);
+      }, { cls: 'final' });
     confettiBurst();
     if (sfx && sfx.win) sfx.win();
   }
