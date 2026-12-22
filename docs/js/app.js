@@ -107,7 +107,7 @@
   var artSeq = 0;
   function artWait(s, t) {
     var w = $('boardWrap'), art = s.board.background || t.art, my = ++artSeq;
-    var srcs = art ? [art].concat(!s.board.background && t.artHero ? [t.artHero.src] : []) : [];
+    var srcs = art ? [art].concat(!s.board.background && t.artHero ? [t.artHero.src] : [], !s.board.background && t.artLayers ? t.artLayers.map(function (l) { return l.src; }) : []) : [];
     var imgs = srcs.map(function (src) { var i = new Image(); i.decoding = 'async'; i.src = src; return i; });
     var ready = function (i) { return i.complete && i.naturalWidth > 0; };
     var ld = w.querySelector('.board-ld');
@@ -2122,12 +2122,20 @@
   function heroLine() {
     var s = st(), t = theme(), ctx = X.eggContext(s, store.me, t);
     if (!heroDeck.length) {   // a shuffled deck so lines don't repeat until you've heard them all
-      var n = (t.hero === 'taco' ? 20 : 20), idx = []; for (var i = 0; i < n; i++) idx.push(i);
+      var n = X.eggLines('hero', t).length, idx = []; for (var i = 0; i < n; i++) idx.push(i);
       for (var j = idx.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)), x = idx[j]; idx[j] = idx[k]; idx[k] = x; }
       heroDeck = idx;
     }
     if (ctx.length && Math.random() < .35) return ctx[Math.floor(Math.random() * ctx.length)];
     return X.eggLine('hero', t, heroDeck.pop());
+  }
+  // Fireworks over boards whose art has open sky (Taco's Lunar New Year). False when the board has none or a show is already on.
+  function skyShow(n, gap) {
+    var sky = svgEl && FX.fireworks(svgEl, n, { gap: gap,
+      onUp: function () { blip(260, .5, 'sine', .025, 900); },
+      onPop: function () { blip(130, .3, 'triangle', .07, 45); blip(1500 + Math.random() * 900, .12, 'square', .012, 500); } });
+    if (sky) track('egg-fireworks');
+    return sky;
   }
   function eggAnim(el, cls, ms) { ['egg-go', 'egg-spin', 'egg-hide'].forEach(function (c) { el.classList.remove(c); }); void el.getBBox(); el.classList.add(cls); setTimeout(function () { el.classList.remove(cls); }, ms); }
   // Snow on the board's title art falls off and builds back up (render.js LOGO_SNOW). A double tap does it,
@@ -2231,6 +2239,7 @@
     if (!warm && eggTaps < (kind === 'hero' ? 3 : 1)) return;
     eggTaps = 0; eggSeen[kind] = (eggSeen[kind] || 0) + 1;
     var bb = el.getBBox(), xy = { x: bb.x + bb.width / 2, y: bb.y + bb.height * .3 };
+    if (theme().artLayers) xy.low = bb.y + bb.height;   // this board's Taco sits close to the top: long lines go under him
     track('egg-' + kind);
     if (kind !== 'hero') {
       eggAnim(el, 'egg-go', 1100);
@@ -2243,13 +2252,14 @@
     var line, cls = 'egg-go', ms = 1100, hold = 2600;
     if (heroCombo === 4) line = 'Okay, okay. I am awake.';
     else if (heroCombo === 5) { line = X.DIZZY[Math.floor(Math.random() * X.DIZZY.length)]; cls = 'egg-spin'; ms = 1300; }
+    else if (heroCombo === 6 && skyShow(8)) { line = 'Stand back. I brought fireworks!'; hold = 3200; }   // boards with open sky only
     else if (heroCombo === 7) {
       line = 'BRB. Hiding from you.'; cls = 'egg-hide'; ms = 6200; heroHiding = true;
       FX.puff(svgEl, xy);
       setTimeout(function () { heroHiding = false; FX.pop(svgEl, xy, 'I am back. Did you miss me?', 'egg', 2600); blip(660, .1, 'sine', .05, 990); }, 6000);
     } else if (heroCombo === 10) {
       line = 'You found the secret. Tell no one.'; FX.burst(svgEl, xy, '#ffd34d'); setTimeout(function () { FX.burst(svgEl, xy, '#7fd14f'); }, 250);
-      heroCombo = 0; track('egg-secret');
+      heroCombo = 0; track('egg-secret'); skyShow(16, 260);   // the grand finale
     } else if (Math.random() < .03) {   // rare: a legendary line with sparkles
       line = X.LEGEND[Math.floor(Math.random() * X.LEGEND.length)]; FX.burst(svgEl, xy, '#ffd34d'); track('egg-legend');
     } else line = heroLine();
@@ -2517,7 +2527,7 @@
   function howTile(sp) {
     if (!svgEl) return '<span class="hw-tile"></span>';
     var c = svgEl.cloneNode(true);
-    ['.tokens', '.hl', '.fxl', '.atmo', '.prev'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
+    ['.tokens', '.hl', '.fxl', '.atmo', '.prev', '.bfx', '.sky-fx'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
     Array.prototype.forEach.call(c.querySelectorAll('.sp'), function (n) { n.classList.remove('sel', 'lit', 'mine'); n.setAttribute('tabindex', '-1'); n.removeAttribute('role'); });
     c.setAttribute('viewBox', (sp.x - 37) + ' ' + (sp.y - 37) + ' 74 74');
     c.setAttribute('class', 'hw-tile'); c.setAttribute('aria-hidden', 'true'); c.removeAttribute('role'); c.removeAttribute('aria-label');

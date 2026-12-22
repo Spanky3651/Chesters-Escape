@@ -112,6 +112,10 @@
       '<rect x="-17.5" y="-17" width="35" height="7" rx="3.5" fill="#fff"/><path d="M-14,-13.5 H14" stroke="#d7263d" stroke-width="2" stroke-dasharray="2.5 2.5"/><circle cx="0" cy="-31" r="5.5" fill="#fff"/>';
     if (hat === 'pilgrim') o += '<ellipse cx="0" cy="-15" rx="23" ry="4.5" fill="#5a4030" stroke="#1a120c" stroke-width="1.2"/><path d="M-12,-16 L-10,-40 L10,-40 L12,-16 Z" fill="#5a4030" stroke="#1a120c" stroke-width="1.2"/><rect x="-11.4" y="-24" width="22.8" height="6" fill="#1a120c"/><rect x="-4.5" y="-25" width="9" height="8" fill="none" stroke="#f2c046" stroke-width="2"/>';
     if (hat === 'party') o += '<path d="M-10,-14 L0,-35 L10,-14 Z" fill="#f2c046" stroke="#c9921c" stroke-width="1.2" stroke-linejoin="round"/><path d="M-7,-20 L5,-23 M-4,-27 L3,-29" stroke="#ff5a8a" stroke-width="2.4" stroke-linecap="round"/><circle cx="0" cy="-36" r="4" fill="#ff5a8a"/><path d="M-11,-14 h22" stroke="#c9921c" stroke-width="2" stroke-linecap="round"/>';
+    // Taco's Lunar New Year: a red blossom with gold stamens and three leaves, like hummingbird's art.
+    if (hat === 'flower') o += '<g stroke="#1f4a14" stroke-width="1" stroke-linejoin="round"><path d="M-22,-17 Q-31,-21 -36,-12 Q-27,-8 -22,-13 Z" fill="#6cbf3a"/><path d="M-9,-28 Q-7,-39 3,-42 Q4,-31 -4,-25 Z" fill="#6cbf3a"/><path d="M-5,-23 Q3,-31 13,-26 Q6,-18 -4,-19 Z" fill="#8fd24a"/></g>' +
+      '<g transform="translate(-15,-21)">' + [0, 72, 144, 216, 288].map(function (a) { return '<ellipse cx="0" cy="-6.6" rx="5.4" ry="6.2" fill="#e2293c" stroke="#7a0f1c" stroke-width="1" transform="rotate(' + a + ')"/>'; }).join('') +
+      '<circle r="3.4" fill="#ff8a3c"/><g fill="#ffd84d"><circle cx="0" cy="-3.6" r="1.2"/><circle cx="3.4" cy="-1.1" r="1.2"/><circle cx="2.1" cy="2.9" r="1.2"/><circle cx="-2.1" cy="2.9" r="1.2"/><circle cx="-3.4" cy="-1.1" r="1.2"/></g></g>';
     if (hat === 'witch') o += '<ellipse cx="0" cy="-15" rx="24" ry="4.5" fill="#2d2a5a" stroke="#15132e" stroke-width="1.2"/><path d="M-12,-16 C-8,-28 -2,-38 6,-44 C10,-46 14,-43 12,-40 C8,-40 6,-34 8,-28 L12,-16 Z" fill="#2d2a5a" stroke="#15132e" stroke-width="1.2" stroke-linejoin="round"/><rect x="-11" y="-22" width="22" height="5" fill="#ff8a2b"/><rect x="-3.5" y="-23" width="7" height="7" fill="none" stroke="#f2c046" stroke-width="1.6"/>';
     if (hat === 'bunny') o += '<g stroke="#e4d8e2" stroke-width="1.2"><ellipse cx="-9" cy="-27" rx="5.5" ry="12" transform="rotate(-14 -9 -27)" fill="#fff"/><ellipse cx="9" cy="-27" rx="5.5" ry="12" transform="rotate(14 9 -27)" fill="#fff"/></g><ellipse cx="-9" cy="-27" rx="2.8" ry="8" transform="rotate(-14 -9 -27)" fill="#ff9fb8"/><ellipse cx="9" cy="-27" rx="2.8" ry="8" transform="rotate(14 9 -27)" fill="#ff9fb8"/><path d="M-16,-15 Q0,-24 16,-15" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>';
     if (hat === 'heart') o += '<g transform="translate(16,-26) rotate(14)"><path d="M0,9 C-12,0 -12,-9 -6,-9 C-2.5,-9 0,-6.5 0,-4 C0,-6.5 2.5,-9 6,-9 C12,-9 12,0 0,9 Z" fill="#ff4d6d" stroke="#c9184a" stroke-width="1.2"/></g>';
@@ -174,7 +178,7 @@
   // Browser tab icon for a theme: the theme's character, cropped close, in that theme's hat.
   function faviconSvg(theme) {
     var taco = theme.hero === 'taco', hat = hatFor(theme);
-    var vb = taco ? '-31 -30 62 62' : hat !== 'none' ? '-27 -32 54 54' : '-25 -21 50 50';
+    var vb = hat === 'flower' ? '-36 -41 72 72' : taco ? '-31 -30 62 62' : hat !== 'none' ? '-27 -32 54 54' : '-25 -21 50 50';
     var n = vb.split(' ').map(Number);
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + vb + '"><rect x="' + n[0] + '" y="' + n[1] + '" width="' + n[2] + '" height="' + n[3] + '" rx="' + (n[2] * .22) + '" fill="' + (theme.favBg || (taco ? '#2a1a0e' : '#f2a33a')) + '"/>' + hero(0, taco ? 2 : 0, 1, theme) + '</svg>';
   }
@@ -311,11 +315,11 @@
       card: 'url(#gTheme)', cardGrad: ['#ff8a2b', '#c4520f'], cardText: '#fff', task: ['#3b1d4a', '#ff8a2b'], plain: ['#fff4e6', '#3b1d4a'], exit: ['#3b1d4a', '#ff8a2b']
     },
     newyear: {
-      sky: 'art', grain: '0', pseed: 11, fog: false, parts: 'confetti', partColors: ['#f2c046', '#ff5a8a', '#5ac8fa', '#ffffff'], river: 'none', fence: 'none', decor: 'none', seed: 41,
-      vignette: ['#0b1240', '.25'], stone: ['#ffffff', '#dfe4f5'],
-      title: { shadow: '#f2c046', ink: '#1d2350', stroke: '#fff', ink2: '#f2c046', stroke2: '#fff', tagline: '#1d2350' },
-      good: '#2fb35a', bad: '#5b6cff', warpBad: '#d7263d',
-      card: 'url(#gTheme)', cardGrad: ['#f6c84a', '#c9921c'], cardText: '#1d2350', task: ['#1d2350', '#f2c046'], plain: ['#f4f6ff', '#1d2350'], exit: ['#1d2350', '#f2c046']
+      sky: 'art', grain: '0', pseed: 11, fog: false, parts: 'petals', partColors: ['#ffc0d5', '#ff8fb8', '#ffffff'], river: 'none', fence: 'none', decor: 'none', seed: 41,
+      vignette: ['#0b1240', '.15'], stone: ['#fffaf0', '#f7e3bb'], startText: '#ffe08a',
+      title: { shadow: '#f2c046', ink: '#7a1018', stroke: '#fff6dc', ink2: '#c4161c', stroke2: '#fff6dc', tagline: '#7a1018' },
+      good: '#35d06a', bad: '#d7263d', warpBad: '#ff5a5a',
+      card: 'url(#gTheme)', cardGrad: ['#e2384c', '#a4142a'], cardText: '#ffe9a8', task: ['#6e0f1c', '#f2c046'], plain: ['#fffaf0', '#5a0f14'], exit: ['#a4142a', '#f2c046']
     },
     valentine: {
       sky: 'art', grain: '0', pseed: 11, fog: false, parts: 'hearts', partColors: ['#ff4d6d', '#ff8fab', '#c9184a'], river: 'none', fence: 'none', decor: 'none', seed: 41,
@@ -396,11 +400,19 @@
       '<path d="' + d + '" stroke="#5aa2cf" stroke-width="2" stroke-dasharray="6 30" fill="none" transform="translate(-30,-6)" opacity=".7"/></g>';
   }
 
-  function background(board, theme) {
+  function background(board, theme, still) {
     var pal = theme.palette, L = look(theme), o = '';
     var art = board.background || theme.art;
     if (art) {
-      o += '<image' + (board.background ? ' id="bgArt"' : '') + ' href="' + esc(art) + '" x="0" y="0" width="1000" height="1000" preserveAspectRatio="xMidYMid slice"/>';
+      var afx = !board.background && ART_FX[theme.id];   // a theme whose own art moves
+      o += '<image' + (board.background || afx ? ' id="bgArt"' : '') + ' href="' + esc(art) + '" x="0" y="0" width="1000" height="1000" preserveAspectRatio="xMidYMid slice"/>';
+      if (afx && afx.sky && !still) o += '<mask id="skyMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000"><image href="' + esc(afx.sky.mask) + '" width="1000" height="1000"/></mask>' +
+        '<g class="sky-fx" mask="url(#skyMask)" data-spots="' + esc(JSON.stringify(afx.sky.spots)) + '" data-from="' + afx.sky.from + '" aria-hidden="true"></g>';
+      // Pieces of the art on their own layers (branches, lanterns). The art has nothing behind them, so they are drawn even when still.
+      if (!board.background) (theme.artLayers || []).forEach(function (l, i) {
+        o += '<image' + (still ? '' : ' class="art-layer art-' + l.move + '" style="transform-origin:' + l.at[0] + 'px ' + l.at[1] + 'px;animation-duration:' + fxTime(i + 1, 5.5, 8.5) + 's;animation-delay:-' + fxTime(i + 5, 0, 8) + 's"') +
+          ' href="' + esc(l.src) + '" x="' + l.x + '" y="' + l.y + '" width="' + l.w + '" height="' + l.h + '"/>';
+      });
       var hh = !board.background && theme.artHero;
       if (hh) {
         // The art's hero on its own layer so it can peek and wiggle (CSS), clipped at the hill line.
@@ -550,7 +562,7 @@
       o += '<g class="start" transform="translate(' + st.x + ',' + st.y + ')">';
       if (st.dir === 'left') o += '<path d="M24,-14 L-8,-14 L-8,-24 L-28,0 L-8,24 L-8,14 L24,14 Z" fill="#111" stroke="' + fill + '" stroke-width="3"/>';
       else o += '<path d="M-14,-24 L14,-24 L14,4 L24,4 L0,28 L-24,4 L-14,4 Z" fill="#111" stroke="' + fill + '" stroke-width="3"/>';
-      o += '<text x="0" y="' + (st.dir === 'left' ? -38 : -36) + '" text-anchor="middle" font-family="Atkinson Hyperlegible, Arial, sans-serif" font-weight="700" font-size="12.5" fill="' + fill + '" stroke="#000" stroke-width="3" paint-order="stroke">' + esc(label.split(' ')[0]) + '</text>';
+      o += '<text x="0" y="' + (st.dir === 'left' ? -38 : -36) + '" text-anchor="middle" font-family="Atkinson Hyperlegible, Arial, sans-serif" font-weight="700" font-size="12.5" fill="' + (L.startText || fill) + '" stroke="#000" stroke-width="3" paint-order="stroke">' + esc(label.split(' ')[0]) + '</text>';
       o += '</g>';
     });
     return o;
@@ -682,6 +694,22 @@
       branches: [[190, 239], [387, 280], [620, 233], [288, 638], [444, 700], [641, 410]]
     }
   };
+  // The same kind of life for a theme's own art, by theme id. stars twinkle, petals blow off the blossom trees,
+  // rings spread from a rock in the water, and sky is where Taco's fireworks go off: the mask is the open sky, so they
+  // rise from behind the hills and stay behind the title; spots are [x, y] bursts, from is the height they start at.
+  var ART_FX = {
+    'taco-newyear': {
+      lanterns: [[52.6, 100.5, 64], [932, 102, 68]],
+      candles: [[942, 862, 44], [942, 902, 22]],
+      windows: [[17, 694, 17], [37, 697, 22], [61, 697, 22], [83, 694, 17]],
+      stars: [[270, 42, 13], [527, 33, 14], [659, 173, 12], [775, 161, 12], [853, 183, 18], [356, 11, 8], [699, 86, 9], [676, 128, 8], [741, 99, 8]],
+      glints: [[689, 832], [688, 868], [785, 878], [702, 918], [840, 905], [742, 948], [650, 838]],
+      rings: [[700, 962, 34], [716, 845, 20]],
+      petals: [[60, 640], [98, 705], [228, 712], [262, 726], [86, 822], [190, 818], [905, 690], [960, 655]],
+      river: { mask: 'img/boards/taco-newyear-river.png?v=20261222', box: [470, 800, 460, 200], path: 'M520 822 C600 822 660 826 706 842 S742 880 800 890 S790 940 730 962 S700 990 760 1012' },
+      sky: { mask: 'img/boards/taco-newyear-sky.png?v=20261222', from: 800, spots: [[440, 430], [600, 330], [800, 270], [250, 335], [790, 520], [460, 640], [600, 520], [330, 470], [430, 300], [790, 400]] }
+    }
+  };
   function boardFx(b, title) { return BOARD_FX[String(title || b.title || '').toLowerCase().replace(/[^a-z]/g, '')] || null; }
   function logoSnow(b, title) { var f = boardFx(b, title); return b.logoSnow || (f && f.logo) || null; }
   // Durations and delays vary per light so nothing pulses in step.
@@ -716,6 +744,13 @@
       var x = g[0], y = g[1];
       o += '<path class="bfx-glint" d="M' + x + ' ' + (y - 7) + 'L' + (x + 1.6) + ' ' + (y - 1.6) + ' ' + (x + 7) + ' ' + y + ' ' + (x + 1.6) + ' ' + (y + 1.6) + ' ' + x + ' ' + (y + 7) + ' ' + (x - 1.6) + ' ' + (y + 1.6) + ' ' + (x - 7) + ' ' + y + ' ' + (x - 1.6) + ' ' + (y - 1.6) + 'Z" fill="#fff" style="animation-delay:-' + fxTime(j + 3, 0, 9) + 's;transform-origin:' + x + 'px ' + y + 'px"/>';
     });
+    if (F.stars) o += '<defs><radialGradient id="bfxStar"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".25" stop-color="#dbe8ff" stop-opacity=".45"/><stop offset="1" stop-color="#9fc0ff" stop-opacity="0"/></radialGradient></defs>' + glow(F.stars, 'bfx-star', 'bfxStar', 2.4, 5.5);
+    (F.rings || []).forEach(function (g, j) {
+      for (var k = 0; k < 2; k++) o += '<ellipse class="bfx-ring" cx="' + g[0] + '" cy="' + g[1] + '" rx="' + g[2] + '" ry="' + (g[2] * .28).toFixed(1) + '" fill="none" stroke="#cfe6ff" stroke-width="1.6" mask="url(#bfxRiver)" style="animation-delay:-' + (j * 1.3 + k * 2.6).toFixed(1) + 's;transform-origin:' + g[0] + 'px ' + g[1] + 'px"/>';
+    });
+    (F.petals || []).forEach(function (g, j) {
+      for (var k = 0; k < (j & 1 ? 1 : 2); k++) o += '<g transform="translate(' + (g[0] + k * 14) + ',' + (g[1] - k * 9) + ')"><ellipse class="bfx-petal" rx="3" ry="4.6" fill="' + (j + k & 1 ? '#ffc0d5' : '#ff8fb8') + '" style="animation-duration:' + fxTime(j * 2 + k, 7, 12) + 's;animation-delay:-' + fxTime(j * 2 + k + 9, 0, 12) + 's"/></g>';
+    });
     // Snow off the branches and the ice hole's bubbles are dropped in here by app.js now and then.
     o += '<g class="bfx-drops" data-branches="' + esc(JSON.stringify(F.branches || [])) + '" data-hole="' + esc(JSON.stringify(F.hole || null)) + '"></g>';
     return o + '</g>';
@@ -735,8 +770,8 @@
     opts = opts || {};
     var o = '<svg class="board-svg" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' + esc(theme.title) + ' game board">';
     o += defs(theme);
-    o += '<g class="bg">' + background(b, theme) + '</g>';
-    var bf = b.background && !opts.still && boardFx(b, opts.title);
+    o += '<g class="bg">' + background(b, theme, opts.still) + '</g>';
+    var bf = !opts.still && (b.background ? boardFx(b, opts.title) : ART_FX[theme.id]);
     if (bf) o += boardFxSvg(bf);
     var ls = b.background && !opts.still && logoSnow(b, opts.title);
     if (ls) o += logoSnowSvg(ls);

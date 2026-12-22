@@ -9,6 +9,7 @@
 .board-svg .fx-pop.bad { fill: #ff7a8a; }
 .board-svg .fx-pop.gold { fill: #ffd34d; font-size: 28px; }
 .board-svg .fx-pop.egg { fill: #fff; font: 700 22px var(--ui); stroke-width: 7px; }
+.board-svg .fx-pop.egg.big { font-size: 36px; stroke-width: 10px; }
 @keyframes fxRise { 0% { transform: translateY(14px) scale(.4); opacity: 0; } 18% { transform: translateY(-8px) scale(1.12); opacity: 1; } 30% { transform: translateY(-12px) scale(1); } 80% { opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
 .board-svg .fx-ghost { opacity: .55; animation: fxGhost .7s ease-out forwards; }
 @keyframes fxGhost { to { opacity: 0; transform: scale(.4); } }
@@ -743,3 +744,19 @@ a.srow:hover, a.ptr:hover { background: var(--raise); }
 .bfx-smoke { opacity: 0; transform-box: fill-box; transform-origin: center; animation: bfxSmoke 7.2s ease-out infinite; }
 @keyframes bfxSmoke { 0% { opacity: 0; transform: translate(0, 0) scale(.6); } 15% { opacity: .32; } 70% { opacity: .14; } 100% { opacity: 0; transform: translate(-18px, -80px) scale(2.4); } }
 @media (prefers-reduced-motion: reduce) { .board-svg .bfx-water, .board-svg .bfx-smoke, .board-svg .bfx-drops, .board-svg .bfx-glint { display: none; } .board-svg .bfx * { animation: none !important; } }
+/* A theme's own art on the move (render.js ART_FX and a theme's artLayers): branches sway, lanterns swing, the dragon drifts,
+   stars twinkle, rings spread on the water and petals blow off the trees. */
+.board-svg .art-sway { animation: artSway 7s ease-in-out infinite; }
+@keyframes artSway { 0%, 100% { transform: rotate(-.55deg); } 50% { transform: rotate(.75deg); } }
+.board-svg .art-swing { animation: artSwing 6s ease-in-out infinite; }
+@keyframes artSwing { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.6deg); } }
+.board-svg .art-float { animation: artFloat 8s ease-in-out infinite; }
+@keyframes artFloat { 0%, 100% { transform: translate(-2px, 1px) rotate(-1.6deg); } 30% { transform: translate(1px, -1.5px) rotate(.8deg); } 60% { transform: translate(3px, 2px) rotate(1.8deg); } }
+.bfx-star { animation: bfxStar 4s ease-in-out infinite; }
+@keyframes bfxStar { 0%, 100% { opacity: .15; transform: scale(.7); } 45% { opacity: .85; transform: scale(1.15); } 60% { opacity: .5; } }
+.bfx-ring { opacity: 0; animation: bfxRing 5.2s ease-out infinite; }
+@keyframes bfxRing { 0% { opacity: 0; transform: scale(.25); } 18% { opacity: .5; } 100% { opacity: 0; transform: scale(1.25); } }
+.bfx-petal { opacity: 0; transform-box: fill-box; transform-origin: center; animation: bfxPetal 9s linear infinite; }
+@keyframes bfxPetal { 0%, 45% { opacity: 0; transform: translate(0, 0) rotate(0); } 50% { opacity: .95; } 65% { transform: translate(38px, 16px) rotate(140deg); } 82% { opacity: .9; transform: translate(84px, 26px) rotate(260deg); } 100% { opacity: 0; transform: translate(132px, 62px) rotate(420deg); } }
+.board-svg .sky-fx { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .board-svg .art-layer { animation: none; } .board-svg .bfx-ring, .board-svg .bfx-petal { display: none; } }

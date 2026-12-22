@@ -747,7 +747,7 @@ export class Game extends DurableObject {
   // it's the designer board the theme was made for (Snowy's is LumberJack's AccScape board). Either way it only goes
   // on a game played on that kind of board, so a Snowy map game on the built-in board doesn't show her board.
   shotFits() { const t = this.theme(), custom = !!(this.state.board && this.state.board.custom); return !!t.shot && (t.mapSet ? !custom : custom); }
-  icon() { return { thanksgiving: '🦃', halloween: '🎃', christmas: '🎄', snowy: '❄️', newyear: '🎉', valentine: '💘', spring: '🐣', summer: '☀️' }[this.theme().look] || '📅'; }
+  icon() { return { thanksgiving: '🦃', halloween: '🎃', christmas: '🎄', snowy: '❄️', newyear: '🧧', valentine: '💘', spring: '🐣', summer: '☀️' }[this.theme().look] || '📅'; }
   // Sign-ups open.
   signupsPost() {
     const s = this.state, span = this.span();

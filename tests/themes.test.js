@@ -8,14 +8,14 @@ const C = require('../docs/js/content.js');
 
 const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const css = read('docs/css/game.css'), render = read('docs/js/render.js'), index = read('docs/index.html'), fxSrc = read('docs/js/fx.js');
+const css = read('docs/css/game.css'), fxCss = read('docs/css/fx.css'), render = read('docs/js/render.js'), index = read('docs/index.html'), fxSrc = read('docs/js/fx.js');
 const file = (u) => fs.existsSync(path.join(root, 'docs', String(u).split('?')[0]));
 
 // Themes that still show the Beat Saber Games logo on their Discord posts. Give them a thumb before a game uses them.
 const NO_PICTURE_YET = ['christmas', 'thanksgiving'];
 // Taco themes whose Discord picture is still the hero cut out of the board art (artHero): small, clipped by the
 // scenery and fringed with the background, so it looks rough on Discord. Give them a proper thumb before a game uses them.
-const CUTOUT_PICTURE_YET = ['taco-halloween', 'taco-thanksgiving', 'taco-newyear', 'taco-valentine', 'taco-easter', 'taco-summer'];
+const CUTOUT_PICTURE_YET = ['taco-halloween', 'taco-thanksgiving', 'taco-valentine', 'taco-easter', 'taco-summer'];
 
 const looksBlock = render.slice(render.indexOf('var LOOKS = {'));
 const boardKinds = new Set(Object.values(C.boards['chester-escape']().spaces).map((s) => s.kind).filter(Boolean));
@@ -189,12 +189,25 @@ for (const [id, t] of Object.entries(C.themes)) {
     const fake = fakeTransparency(t.thumb);
     need(!fake, id, 'thumb ' + t.thumb + ' has a checkerboard saved into its pixels (' + fake + '); cut it out to real transparency');
   } else if (t.artHero && t.artHero.src) need(CUTOUT_PICTURE_YET.includes(id), id, 'Discord picture is the board cutout (artHero); add a thumb made for Discord, at least 256x256');
-  const pics = [t.thumb, t.shot, t.art, t.artHero && t.artHero.src].concat((t.deck || []).map((c) => c.full)).filter(Boolean);
+  const pics = [t.thumb, t.shot, t.art, t.artHero && t.artHero.src].concat((t.artLayers || []).map((l) => l.src), (t.deck || []).map((c) => c.full)).filter(Boolean);
   for (const u of pics) need(/\?v=\w+/.test(u), id, u + ' needs a ?v= stamp, so a new picture isn\'t hidden behind the old one in caches');
+  // Moving pieces of the art: each picture is there, and its move is animated in fx.css (and stops for reduced motion).
+  for (const l of t.artLayers || []) {
+    need(t.art, id, 'artLayers need the theme\'s own art behind them');
+    need(imgSize(l.src), id, 'artLayers picture ' + l.src + ' is missing');
+    need(Array.isArray(l.at) && l.at.length === 2 && l.w > 0 && l.h > 0, id, 'artLayers ' + l.src + ' needs w, h and at [x, y]');
+    need(fxCss.includes('.art-' + l.move + ' {'), id, 'artLayers move "' + l.move + '" has no .art-' + l.move + ' in fx.css');
+  }
   // The picker and Discord tell themes apart by name and title.
   need(!seenName[t.name], id, 'name "' + t.name + '" is also used by ' + seenName[t.name]); seenName[t.name] = id;
   need(!seenTitle[t.title], id, 'title "' + t.title + '" is also used by ' + seenTitle[t.title]); seenTitle[t.title] = id;
 }
+// Moving art (ART_FX in render.js): its themes exist, bring their own art, and the water and sky masks are there and stamped.
+const artFx = render.slice(render.indexOf('var ART_FX = {'), render.indexOf('function boardFx('));
+need(artFx.length > 20, 'render.js', 'ART_FX not found: update this check');
+for (const m of artFx.matchAll(/\n    '([\w-]+)': \{/g)) need(C.themes[m[1]] && C.themes[m[1]].art, m[1], 'ART_FX is for a theme that is gone or has no art of its own');
+for (const m of artFx.matchAll(/mask: '([^']+)'/g)) { need(imgSize(m[1]), 'render.js', 'ART_FX mask ' + m[1] + ' is missing'); need(/\?v=\w+/.test(m[1]), 'render.js', 'ART_FX mask ' + m[1] + ' needs a ?v= stamp'); }
+need(fxCss.includes('.board-svg .art-layer { animation: none; }'), 'fx.css', 'art layers must stop for reduced motion');
 // The no-picture list only holds themes that still need a picture.
 for (const id of NO_PICTURE_YET) {
   const t = C.themes[id] || {};

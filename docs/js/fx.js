@@ -59,12 +59,16 @@
   }
   var fx = {
     pop: function (svg, xy, text, cls, ms) {
-      // Long lines wrap onto two or three rows and stay inside the board.
-      var words = String(text).split(' '), rows = [''], cap = 26;
+      // Long lines wrap onto two or three rows and stay inside the board. On a phone-sized board the hero's lines are
+      // drawn bigger, and a new line replaces the last one, so quick taps stay readable.
+      var egg = cls === 'egg', big = egg && svg.getBoundingClientRect().width < 520;
+      if (egg) Array.prototype.forEach.call(svg.querySelectorAll('.fx-pop.egg'), function (e) { (e.parentNode || e).remove(); });
+      var words = String(text).split(' '), rows = [''], cap = big ? 20 : 26;
       words.forEach(function (w) { var r = rows[rows.length - 1]; if (r && (r + ' ' + w).length > cap) rows.push(w); else rows[rows.length - 1] = r ? r + ' ' + w : w; });
-      var wide = Math.max.apply(null, rows.map(function (r) { return r.length; })) * 11.5, x = clamp(xy.x, wide / 2 + 8, 1000 - wide / 2 - 8), lh = 26;
+      var wide = Math.max.apply(null, rows.map(function (r) { return r.length; })) * (big ? 18.5 : 11.5), x = clamp(xy.x, wide / 2 + 8, 1000 - wide / 2 - 8), lh = big ? 42 : 26, y = xy.y - 34;
+      if (xy.low && y - (rows.length - 1) * lh < 70) y = xy.low + (big ? 78 : 62) + (rows.length - 1) * lh;   // no room above: under the speaker
       var body = rows.length === 1 ? esc(text) : rows.map(function (r, i) { return '<tspan x="0" dy="' + (i ? lh : -(rows.length - 1) * lh) + '">' + esc(r) + '</tspan>'; }).join('');
-      add(svg, '<g transform="translate(' + x.toFixed(1) + ',' + (xy.y - 34) + ')"><text class="fx-pop ' + (cls || '') + '" text-anchor="middle"' + (ms ? ' style="animation-duration:' + (ms / 1000) + 's"' : '') + '>' + body + '</text></g>', ms || 1500);
+      add(svg, '<g transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')"><text class="fx-pop ' + (cls || '') + (big ? ' big' : '') + '" text-anchor="middle"' + (ms ? ' style="animation-duration:' + (ms / 1000) + 's"' : '') + '>' + body + '</text></g>', ms || 1500);
     },
     ghost: function (svg, xy, color) { add(svg, '<circle class="fx-ghost" cx="' + xy.x + '" cy="' + xy.y + '" r="22" fill="' + color + '"/>', 700); },
     flash: function (svg, xy, color) {
@@ -94,6 +98,61 @@
       var o = '<g transform="translate(' + xy.x + ',' + xy.y + ')">';
       for (var i = 0; i < 10; i++) { var a = (i / 10) * Math.PI * 2; o += '<path class="fx-ray" d="M0,-6 L3,0 L0,6 L-3,0Z" fill="' + color + '" style="--dx:' + (Math.cos(a) * 46).toFixed(1) + 'px;--dy:' + (Math.sin(a) * 46).toFixed(1) + 'px;--r:' + Math.round(a * 57.3 + 90) + 'deg"/>'; }
       add(svg, o + '</g>', 900);
+    },
+    // Fireworks over a board whose art has open sky (render.js ART_FX sky): each rocket climbs from behind the hills and
+    // bursts. Night falls for the show. The layer sits behind the title, the branches and the spaces. Sparks are one path per burst, so a full show
+    // stays light. Reduced motion shows still bursts that fade. onUp and onPop are for the sounds.
+    fireworks: function (svg, n, o) {
+      var g = svg.querySelector('.sky-fx'); if (!g || g._show) return false;
+      o = o || {};
+      var spots = JSON.parse(g.getAttribute('data-spots') || '[]'), from = +g.getAttribute('data-from') || 800, calm = still();
+      var COL = [['#ffd84d', '#fff3b0'], ['#ff4d5e', '#ffd0b0'], ['#ff8fc4', '#ffe3f0'], ['#6fe39a', '#e6ffd8'], ['#8fd0ff', '#ffffff'], ['#ffa53c', '#fff0c0']];
+      var shots = [], t0 = performance.now(), bag = [];
+      for (var i = 0; i < n; i++) {
+        if (!bag.length) { bag = spots.slice(); for (var b = bag.length - 1; b > 0; b--) { var q = Math.floor(Math.random() * (b + 1)), w = bag[b]; bag[b] = bag[q]; bag[q] = w; } }
+        var s = bag.pop(), big = 84 + Math.random() * 44, kind = i % 3, m = kind === 2 ? 50 : 38, sp = [];
+        for (var k = 0; k < m; k++) {
+          var a = k / m * Math.PI * 2 + Math.random() * .1;   // a ball, a ring with a heart of sparks, or a five-petal blossom
+          var v = kind === 0 ? .35 + .65 * Math.sqrt(Math.random()) : kind === 1 ? (k % 3 ? 1 : .45) : .55 + .45 * Math.abs(Math.cos(a * 2.5));
+          sp.push([Math.cos(a) * v * big, Math.sin(a) * v * big]);
+        }
+        shots.push({ at: calm ? i * 500 : i * (o.gap || 480) + Math.random() * 160, up: calm ? 0 : 620 + (from - s[1]) * .55, x: s[0], y: s[1], x0: s[0] + (Math.random() - .5) * 70, c: COL[(i + Math.floor(Math.random() * 2)) % COL.length], sp: sp });
+      }
+      var LIFE = 1900, last = Math.max.apply(null, shots.map(function (s) { return s.at + s.up; })) + LIFE; g._show = true;
+      var dusk = document.createElementNS(NS, 'rect'); dusk.setAttribute('width', 1000); dusk.setAttribute('height', 1000); dusk.setAttribute('fill', '#040824'); dusk.setAttribute('opacity', 0); g.appendChild(dusk);
+      function path(col, sw) { var p = document.createElementNS(NS, 'path'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', col); p.setAttribute('stroke-width', sw); p.setAttribute('stroke-linecap', 'round'); g.appendChild(p); return p; }
+      function sparks(s, k, tail) {   // k 0 to 1: fast out, then slowing and falling
+        var f = function (z) { return 1 - Math.pow(1 - z, 3); }, a = f(k), b = f(Math.max(0, k - tail)), fall = 46 * k * k, fb = 46 * Math.pow(Math.max(0, k - tail), 2), d = '', h = '';
+        for (var i = 0; i < s.sp.length; i++) { var q = s.sp[i]; d += 'M' + (s.x + q[0] * b).toFixed(1) + ' ' + (s.y + q[1] * b + fb).toFixed(1) + 'L' + (s.x + q[0] * a).toFixed(1) + ' ' + (s.y + q[1] * a + fall).toFixed(1); h += 'M' + (s.x + q[0] * a).toFixed(1) + ' ' + (s.y + q[1] * a + fall).toFixed(1) + 'h.1'; }
+        return [d, h];
+      }
+      function end() { g.textContent = ''; g._show = false; }
+      function frame(now) {
+        if (!g.isConnected) return;
+        var t = now - t0, live = false;
+        dusk.setAttribute('opacity', (.72 * clamp(Math.min(t / 700, (last - t) / 900), 0, 1)).toFixed(2));
+        shots.forEach(function (s) {
+          var u = t - s.at; if (s.done) return; live = true; if (u < 0) return;
+          if (u >= s.up + LIFE && !s.a) { if (s.r) s.r.remove(); s.done = true; return; }   // went off while the tab was hidden: skip it quietly
+          if (u < s.up) {
+            if (!s.r) { s.r = path('#ffe9a8', 3.4); if (o.onUp) o.onUp(); }
+            var k = 1 - Math.pow(1 - u / s.up, 2), kb = 1 - Math.pow(1 - Math.max(0, u - 110) / s.up, 2), X = function (z) { return (s.x0 + (s.x - s.x0) * z).toFixed(1); }, Y = function (z) { return (from + (s.y - from) * z).toFixed(1); };
+            s.r.setAttribute('d', 'M' + X(kb) + ' ' + Y(kb) + 'L' + X(k) + ' ' + Y(k)); return;
+          }
+          if (!s.a) {
+            if (s.r) s.r.remove();
+            s.f = document.createElementNS(NS, 'circle'); s.f.setAttribute('cx', s.x); s.f.setAttribute('cy', s.y); s.f.setAttribute('r', 150); s.f.setAttribute('fill', 'url(#bfxStar)'); g.appendChild(s.f);
+            s.g = path(s.c[0], 9); s.a = path(s.c[0], 3); s.h = path(s.c[1], 4.6); if (o.onPop) o.onPop();
+          }
+          var z = Math.min(1, (u - s.up) / LIFE), kk = calm ? .55 : z, op = calm ? Math.sin(z * Math.PI) : z < .45 ? 1 : 1 - (z - .45) / .55, d = sparks(s, kk, .15);
+          s.a.setAttribute('d', d[0]); s.g.setAttribute('d', d[0]); s.h.setAttribute('d', d[1]); s.a.setAttribute('opacity', op.toFixed(2)); s.h.setAttribute('opacity', op.toFixed(2)); s.g.setAttribute('opacity', (op * .35).toFixed(2));
+          s.f.setAttribute('opacity', (calm ? 0 : Math.max(0, .55 * (1 - z * 3.5))).toFixed(2));
+          if (z >= 1) { s.a.remove(); s.g.remove(); s.h.remove(); s.f.remove(); s.done = true; }
+        });
+        if (live || t < last) requestAnimationFrame(frame); else end();
+      }
+      requestAnimationFrame(frame);
+      return true;
     },
     // Two tokens sharing a space scuffle: wind up, knock heads, spring back. A is the attacker; on a
     // 'knock' B gets sent flying for a moment and sees stars. o.crown names a token whose crown pops off.
@@ -394,6 +453,10 @@
       'I would full combo this, but my toppings keep falling.', 'Guac is extra. So is my energy.', 'Taco Tuesday is every day if you believe.', 'Salsa dancing counts as cardio, right?',
       'Nacho average contestant.', 'Who rolled a 4? Me. I did.', 'If I lose, I am the snack.', 'Spicy maps only. Mild is for spectators.', 'I am 90% shell and 10% swing.',
       'Hold the onions. Hold the walls too.', 'Shredded lettuce, shredded accuracy.'],
+    // Only for Taco's Lunar New Year.
+    tacoNewyear: ['Do you like my flower? It is not a topping.', 'A dumpling is just a taco that keeps secrets.', 'New year, same shell.', 'My new year promise: fewer misses, more cheese.',
+      'I hid a tortilla in my red envelope.', 'Is the dragon home? I brought salsa.', 'Firecrackers are loud. So is my crunch.', 'I was told there would be dumplings.',
+      'I swept the whole house. Then I shed lettuce everywhere.', 'Lantern light is very flattering on a shell.', 'I joined the lion dance. I was the snack.', 'The dragon invited me for dinner. Wait. As a guest, right?'],
     // Only for the haunted cemetery: the other Chester themes have no gravekeeper or ghosts.
     chesterGrave: ['Do not tell the gravekeeper I am out here.', 'The ghosts here have great accuracy. All that free time.', 'If the gravekeeper asks, I was never here.'],
     grave: ['Boo!', 'Shh, I am resting.', 'Five more minutes...'],
@@ -422,11 +485,14 @@
   }
   var DIZZY = ['Whoa, stop spinning me!', '@_@ Which way is the exit?', 'I see three d4s now.'];
   var LEGEND = ['Legendary line: you are my favorite player.', 'Legendary line: the next roll is a 4. Trust me.', 'Legendary line: I have seen an SS on every map. In my dreams.'];
-  function eggLine(kind, theme, n) {
-    var list = LINES[kind === 'hero' ? (theme.hero === 'taco' ? 'taco' : 'chester') : kind] || LINES.grave;
-    if (kind === 'hero' && theme.hero !== 'taco' && (theme.look || theme.id) === 'cemetery') list = list.concat(LINES.chesterGrave);
-    return list[n % list.length];
+  // Every line for a kind, the theme's own included.
+  function eggLines(kind, theme) {
+    var look = theme.look || theme.id, list = LINES[kind === 'hero' ? (theme.hero === 'taco' ? 'taco' : 'chester') : kind] || LINES.grave;
+    if (kind === 'hero' && theme.hero !== 'taco' && look === 'cemetery') list = list.concat(LINES.chesterGrave);
+    if (kind === 'hero' && theme.hero === 'taco' && look === 'newyear') list = list.concat(LINES.tacoNewyear);
+    return list;
   }
+  function eggLine(kind, theme, n) { var list = eggLines(kind, theme); return list[n % list.length]; }
 
   // ---- the game's reactions --------------------------------------------------------------------
   // Drawn as small pictures (no emoji font differences between phones and PCs).
@@ -580,6 +646,11 @@
       return stuckHero(t, 18) + '<g class="a-ground">' + ball(4.4, 26.4, 3) + ball(10, 24.4, 3.2) + ball(16.4, 25, 3.3) + ball(22.6, 24.2, 3) + ball(27.8, 26.4, 2.8) + ball(7.4, 29, 2.6) + ball(13.6, 29.2, 2.8) + ball(20, 29, 2.8) + ball(25.6, 29.4, 2.4) + '</g>' +
         '<path class="a-heart" d="M26 7.6c.8-1.6 3-1.2 3 .6 0 1.6-3 3.4-3 3.4s-3-1.8-3-3.4c0-1.8 2.2-2.2 3-.6z" fill="#ff4d6d" stroke="#8a1d33" stroke-width=".6"/>';
     },
+    peonies: function (t) {   // rolled down the hill and landed in the flower bed
+      var peony = function (x, y, s) { var o = '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><path d="M-4.6 1.4Q-7.4 .4 -7.8 3Q-5.4 4.6 -3 3ZM4.6 1.4Q7.4 .4 7.8 3Q5.4 4.6 3 3Z" fill="#3f8f2c" stroke="#1f4a14" stroke-width=".6"/>'; for (var i = 0; i < 6; i++) o += '<ellipse cx="0" cy="-2.5" rx="2.1" ry="2.6" fill="#e2293c" stroke="#7a0f1c" stroke-width=".55" transform="rotate(' + i * 60 + ')"/>'; return o + '<circle r="1.7" fill="#ffd34d"/></g>'; };
+      return stuckHero(t, 18) + stuckGround('M1 26Q3 22 8 23.4Q16 25.4 23 22.6Q28.6 20.6 31 24.4V28Q31 31 28 31H4Q1 31 1 28Z', '#6cbf4a', '#2e6b1d', '<path d="M4.6 26l.5-2 .7 1.8M26.6 25l.5-2.2.7 2" stroke="#2e6b1d" stroke-width=".8" fill="none" stroke-linecap="round"/>') +
+        '<g class="a-ground">' + peony(6, 26.6, .82) + peony(14, 28.2, .72) + peony(20.6, 26.8, .66) + peony(27, 27, .84) + '</g>';
+    },
     bus: function (t) {
       return '<g class="a-bus"><rect x="16" y="9.4" width="14.6" height="9.4" rx="2" fill="#ffcc33" stroke="#6b4a00" stroke-width=".8"/><rect x="17.6" y="11" width="3" height="3.2" rx=".6" fill="#9fd8ff"/><rect x="21.6" y="11" width="3" height="3.2" rx=".6" fill="#9fd8ff"/><rect x="25.6" y="11" width="3" height="3.2" rx=".6" fill="#9fd8ff"/><circle cx="19.4" cy="19" r="1.6" fill="#222"/><circle cx="27.2" cy="19" r="1.6" fill="#222"/><circle cx="14" cy="16" r="1.2" fill="#bfc6d2" opacity=".8"/><circle cx="12" cy="14.6" r=".9" fill="#bfc6d2" opacity=".6"/></g>' +
         '<g transform="translate(-4.6 2)">' + stuckHero(t, 19) + '</g>' + stuckGround('M1 24.2Q1 22.6 3 22.6H29Q31 22.6 31 24.2V29Q31 31 29 31H3Q1 31 1 29Z', '#3a3f4b', '#1d2027', '<path d="M4 26.8h4M12 26.8h4M20 26.8h4" stroke="#ffd34d" stroke-width="1"/>');
@@ -588,7 +659,7 @@
   function stuckIcon(theme, cls) { return '<svg class="' + (cls || 'rx-ico') + ' rx-mud rx-stuck" viewBox="0 0 32 32" aria-hidden="true">' + STUCK[theme.stuck](theme) + '</svg>'; }
   function rxLabel(id, theme) { return id === 'hero' ? (theme && theme.hero === 'taco' ? 'Taco!' : 'Caw!') : (RX[id] ? RX[id].label : ''); }
   function rxIcon(id, theme, cls) {
-    if (id === 'hero') return '<svg class="' + (cls || 'rx-ico') + ' rx-hero' + (theme && theme.hero === 'taco' ? ' taco' : '') + '" viewBox="-31 -36 62 64" aria-hidden="true"><g class="a-bob">' + R.hero(0, 0, 1, theme) + '</g></svg>';
+    if (id === 'hero') return '<svg class="' + (cls || 'rx-ico') + ' rx-hero' + (theme && theme.hero === 'taco' ? ' taco' : '') + '" viewBox="' + (theme && theme.hat === 'flower' ? '-36 -44 72 74' : '-31 -36 62 64') + '" aria-hidden="true"><g class="a-bob">' + R.hero(0, 0, 1, theme) + '</g></svg>';
     if (id === 'mud' && theme && STUCK[theme.stuck]) return stuckIcon(theme, cls);
     if (RX[id] && RX[id].img) return '<img class="' + (cls || 'rx-ico') + ' rx-' + id + '" src="' + RX[id].img + '" alt="" aria-hidden="true" draggable="false" decoding="async">';
     return RX[id] ? '<svg class="' + (cls || 'rx-ico') + ' rx-' + id + '" viewBox="0 0 32 32" aria-hidden="true">' + RX[id].svg() + '</svg>' : '';
@@ -614,5 +685,5 @@
     return out;
   }
 
-  root.CGFx = { STUCK_SPOTS: Object.keys(STUCK).concat('mud'), rxIcon: rxIcon, rxLabel: rxLabel, rxOrder: rxOrder, rxCounts: rxCounts, Camera: Camera, fx: fx, grade: grade, badgeList: badgeList, BADGES: BADGES, BADGE_BY: BADGE_BY, badgesFor: badgesFor, flair: flair, rivals: rivals, shareCard: shareCard, eggLine: eggLine, eggContext: eggContext, DIZZY: DIZZY, LEGEND: LEGEND, still: still };
+  root.CGFx = { STUCK_SPOTS: Object.keys(STUCK).concat('mud'), rxIcon: rxIcon, rxLabel: rxLabel, rxOrder: rxOrder, rxCounts: rxCounts, Camera: Camera, fx: fx, grade: grade, badgeList: badgeList, BADGES: BADGES, BADGE_BY: BADGE_BY, badgesFor: badgesFor, flair: flair, rivals: rivals, shareCard: shareCard, eggLine: eggLine, eggLines: eggLines, eggContext: eggContext, DIZZY: DIZZY, LEGEND: LEGEND, still: still };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

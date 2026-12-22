@@ -46,7 +46,7 @@ A game can also run in AccSaber mode, where finishing an AccSaber daily mission 
 
 ## Board designer
 
-`designer.html` lays out a board on top of your own art: upload the image, click each square in order, and set what it does (map, blocker, card drop, move, lose a turn, back to start, or a current that carries you elsewhere). A theme can bring its own board art, like the taco boards for Halloween, Thanksgiving, Christmas, New Year, Valentine's Day, Easter and summer.
+`designer.html` lays out a board on top of your own art: upload the image, click each square in order, and set what it does (map, blocker, card drop, move, lose a turn, back to start, or a current that carries you elsewhere). A theme can bring its own board art, like the taco boards for Halloween, Thanksgiving, Christmas, Lunar New Year, Valentine's Day, Easter and summer.
 
 ## Card editor
 

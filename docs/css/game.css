@@ -64,27 +64,27 @@ body[data-theme="halloween"] {
   --fate: #d6c6e6;
 }
 body[data-theme="newyear"] {
-  --bg: #050816;
-  --raise: #0e1430;
-  --raise-2: #151d42;
-  --line: #232c5a;
-  --line-2: #313c75;
-  --text: #f2f4ff;
-  --muted: #aab3dc;
-  --faint: #6f79a6;
+  --bg: #0b0406;
+  --raise: #1c0a0f;
+  --raise-2: #2a1017;
+  --line: #4a1c26;
+  --line-2: #6a2a36;
+  --text: #fff5e6;
+  --muted: #e0c0ae;
+  --faint: #a87f72;
   --accent: #f2c046;
-  --accent-ink: #1a1400;
+  --accent-ink: #2a0a0c;
   --good: #3cc46a;
-  --bad: #8ea2ff;
+  --bad: #ff8078;
   --gold: #f2c046;
-  --display: 'Sniglet', system-ui, sans-serif;
+  --display: 'Cherry Swash', Georgia, serif;
   --die-hi: #ffe08a;
   --die-mid: #f2c046;
   --die-lo: #9a7414;
   --treasure: #3cc46a;
-  --trick: #8ea2ff;
+  --trick: #ff9a8a;
   --task: #f2c046;
-  --fate: #c9d0ec;
+  --fate: #f3d3c0;
 }
 body[data-theme="valentine"] {
   --bg: #0d0408;
@@ -158,7 +158,8 @@ body[data-theme="summer"] {
 /* Creepster and Pacifico only come in one weight; keep the browser from faking bold. */
 body[data-theme="halloween"], body[data-theme="valentine"] { font-synthesis: none; }
 body[data-theme="halloween"] .cback { background: repeating-linear-gradient(45deg, #3b1d4a 0 18px, #5a2d82 18px 36px); border-color: #ff8a2b; }
-body[data-theme="newyear"] .cback { background: repeating-linear-gradient(45deg, #151d42 0 18px, #1d2350 18px 36px); border-color: #f2c046; }
+body[data-theme="newyear"] .cfront .cfx { color: color-mix(in srgb, var(--cc, #1d1b16) 25%, #1d1b16); }   /* these card colors are light, so the effect line leans dark */
+body[data-theme="newyear"] .cback { background: repeating-linear-gradient(45deg, #a4142a 0 18px, #c4203a 18px 36px); border-color: #f2c046; }
 body[data-theme="valentine"] .cback { background: repeating-linear-gradient(45deg, #c9184a 0 18px, #ff4d6d 18px 36px); border-color: #fff; }
 body[data-theme="spring"] .cback { background: repeating-linear-gradient(45deg, #3fa34d 0 18px, #6cd46c 18px 36px); border-color: #ffd23f; }
 body[data-theme="summer"] .cback { background: repeating-linear-gradient(45deg, #fb8500 0 18px, #ffb703 18px 36px); border-color: #fff; }

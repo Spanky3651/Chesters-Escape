@@ -654,7 +654,8 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     if (acc && /\bmaps?\b|!bsr|BeatSaver/i.test(text)) problems.push(where + ': an AccSaber post mentions maps: ' + text.match(/.{0,60}(\bmaps?\b|!bsr|BeatSaver).{0,40}/i)[0]);
     if (!acc && !/\bmaps?\b/i.test(text)) problems.push(where + ': a map game\'s posts never mention maps (the AccSaber check proves nothing)');
     if (!text.includes('made it to the ' + t.goal + '!')) problems.push(where + ': the escape post does not say "made it to the ' + t.goal + '!"');
-    const odd = text.match(/\bthe (the|a|an) \w+|\bthe [A-Z]\w*'s \w+/);
+    // The theme's own tagline and goal may hold a "the X's" of their own ("the Dragon's Palace"), so only the words around them count.
+    const odd = text.split(t.tagline).join('').split(t.goal).join('goal').match(/\bthe (the|a|an) \w+|\bthe [A-Z]\w*'s \w+/);
     if (odd) problems.push(where + ': a post reads "' + odd[0] + '" (goal always follows "the")');
     const pic = t.thumb || (t.artHero && t.artHero.src) || 'img/icon.png';
     for (const p of posts) for (const c of [].concat(p.card || [])) if (c.thumbnail && !c.thumbnail.url.endsWith(pic)) problems.push(where + ': a ' + p.kind + ' card shows ' + c.thumbnail.url + ' instead of the theme picture ' + pic);
