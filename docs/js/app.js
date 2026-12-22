@@ -87,7 +87,7 @@
   // ---- board ------------------------------------------------------------------
   function renderBoard(force) {
     var s = st(), t = theme();
-    var key = s.themeId + '|' + s.board.id + '|' + (s.board.background ? s.board.background.length : 0) + '|' + Object.keys(s.board.spaces).length + '|' + (E.isAcc(s) ? 'acc' : 'maps');
+    var key = s.themeId + '|' + s.board.id + '|' + (s.board.background ? s.board.background.length : 0) + '|' + Object.keys(s.board.spaces).map(function (k) { var q = s.board.spaces[k]; return q.type[0] + (q.n || q.to || ''); }).join() + '|' + (E.isAcc(s) ? 'acc' : 'maps');
     if (force || key !== builtKey) {
       $('boardWrap').innerHTML = R.board(s.board, t, { focusable: true, acc: E.isAcc(s), title: s.title });
       svgEl = $('boardWrap').querySelector('svg');
@@ -2498,7 +2498,7 @@
       (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. Roll that day: an unused roll doesn\'t carry over to the next day. The first weekly mission each week adds one bonus roll, saved until you use it (not on a lost turn). The game checks AccSaber for you every 15 minutes, or press Check my missions any time. AccSaber can take up to 10 minutes to show a finished mission.') +
         tip('🛟', 'Dailies too hard today? Everyone starts with ' + E.LIFELINES + ' lifelines. Use one to take that day\'s roll without a mission. Finish a daily later that day and you get it back. Finish both dailies in one day to earn one back, up to ' + E.LIFELINES + '. Still one roll a day: a lifeline never adds an extra roll.') :
       tip('🎵', 'Every roll ends with a map. Stop on a space without one and you get a bonus map, unless a card took away turns: losing them is the setback.' + (breaks.length ? ' ' + breaks.join(' and ') + (breaks.length > 1 ? ' spaces are the only breaks.' : ' is the only break.') : ''))) +
-      tip('🔗', acc ? 'Moved by a card or event? Whatever you land on that way (back to start, lose a turn, move spaces, cards) is skipped.' : 'Moved by a card or event? Play the space if it\'s a map. Anything else you land on that way (back to start, lose a turn, move spaces, cards) is skipped.') +
+      tip('🔗', acc ? 'Moved by a card or event? Whatever you land on that way (back to start, lose a turn, move spaces, cards) is skipped. Shortcuts and currents still carry you.' : 'Moved by a card or event? Play the space if it\'s a map. Anything else you land on that way (back to start, lose a turn, move spaces, cards) is skipped. Shortcuts and currents still carry you.') +
       tip('🏁', 'First to the ' + esc(t.goal) + ' wins. Everyone else plays on for their place.') +
       (s.settings.exactFinish ? tip('🎯', 'You need the exact roll to reach the ' + esc(t.goal) + '. Roll higher and you stay where you are. A card or event that would take you there stops you at the gate instead.') : '') +
       (s.settings.oneFinishPerDay !== false ? tip('🚪', 'The podium ' + fw().verbs + ' one a day: if someone got out today, you wait at the gate' + (s.settings.exactFinish ? ' and need exactly a 1 to walk out' : ' until your next roll') + '. Once the top 3 are out, anyone can ' + fw().verb + ' any day.') : '') +

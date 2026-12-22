@@ -365,6 +365,15 @@
         {"src": "img/themes/taco-newyear-branch4.webp?v=20261222", "x": 829.35, "y": 169.06, "w": 170.65, "h": 149.92, "move": "sway", "at": [1000, 290]},
         {"src": "img/themes/taco-newyear-dragon.webp?v=20261222", "x": 575.76, "y": 0, "w": 143.54, "h": 82.93, "move": "float", "at": [650, 42]}
       ],
+      // This theme's own changes to the built-in board, by space id (see themeSpaces). On the plain board the Riskier route
+      // won 1st place about 95% of the time with five players on each route; with these it's about 65%, and the podium is even.
+      spaces: {
+        L12: { n: 6 },                                      // the tangerine: ahead 6, not 2
+        L23: { type: 'warp', kind: 'swim', to: 'L33' },     // the first tea stop is a boat, 10 spaces ahead
+        R8: { to: 'R12' }                                   // the Riskier boat lands 3 spaces before Safe
+      },
+      // Dotted paths for those boats, from > to: start x, y, bend x, y, end x, y. The usual curve would run behind other spaces.
+      paths: { 'L23>L33': [276, 256, 480, 330, 411, 500], 'R8>R12': [852, 692, 762, 764, 818, 848] },
       banner: ["#f2c046", "#a4142a"],
       palette: {"ground": "#3f74e8", "ground2": "#123a9a", "stone": "#fffaf0", "stoneDark": "#c9921c", "ink": "#5a0f14", "accent": "#f2c046", "good": "#35d06a", "bad": "#d7263d", "water": "#2a6bd8"},
       card: {"back": "Taco’s Lunar New Year", "treasure": "Red envelope", "trick": "Firecracker card", "task": "Drum card", "fate": "Lantern card"},
@@ -984,7 +993,26 @@
     var th = THEMES[themeId] || {}, bt = board && board.custom && String(board.title || '').trim();
     return bt && bt !== "Chester's Escape" ? bt : th.title;
   }
-  function boardFor(setId) { var b = buildBoard(); applyMapSet(b, setId); return b; }
+  // The built-in board for a new game: a map set's songs, and the theme's own spaces when it has some.
+  function boardFor(setId, themeId) { var b = buildBoard(); themeSpaces(b, themeId); applyMapSet(b, setId); return b; }
+  // Puts a theme's `spaces` on the built-in board and everything else back to the plain board's rules, so a game in
+  // sign-ups can switch themes either way. Songs, places and ids stay as they are, and map and blocker spaces never
+  // change type. True when anything changed. Never call it on a running game: the spaces are rules players are using.
+  var RULES = ['type', 'kind', 'n', 'turns', 'to'];
+  function themeSpaces(board, themeId) {
+    if (!board || !board.spaces || board.custom || board.id !== 'chester-escape') return false;
+    var base = buildBoard().spaces, own = (THEMES[themeId] || {}).spaces || {}, changed = false;
+    Object.keys(board.spaces).forEach(function (id) {
+      if (!base[id]) return;
+      var sp = board.spaces[id], o = own[id] || {}, want = o.type ? o : Object.assign({}, base[id], o);
+      RULES.forEach(function (k) {
+        if (sp[k] === want[k]) return;
+        changed = true;
+        if (want[k] === undefined) delete sp[k]; else sp[k] = want[k];
+      });
+    });
+    return changed;
+  }
   function applyMapSet(board, setId) {
     var set = MAP_SETS[setId], base = buildBoard();
     if (!board || !board.spaces) return false;
@@ -1012,7 +1040,7 @@
   root.CGContent = {
     CELL: CELL, PAD: PAD,
     boards: { 'chester-escape': buildBoard },
-    mapSets: MAP_SETS, boardFor: boardFor, gameTitle: gameTitle, applyMapSet: applyMapSet,
+    mapSets: MAP_SETS, boardFor: boardFor, themeSpaces: themeSpaces, gameTitle: gameTitle, applyMapSet: applyMapSet,
     themes: THEMES, finishWords: finishWords, FINISH_WORDS: FINISH_WORDS,
     cardsFor: cardsFor, cardWords: WORDS,
     effectText: effectText, cardEffectText: cardEffectText, spaceEffectText: spaceEffectText, BLANK_MSG: BLANK_MSG

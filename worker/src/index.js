@@ -544,8 +544,10 @@ export class Game extends DurableObject {
       return true;
     }
     if (s.status !== 'signup') return false;
-    if ((s.board.mapSet || '') === want && songs(s.board) === songs(C.boardFor(want))) return false;
-    C.applyMapSet(s.board, want); s.seq++; this.dirty = true;
+    const moved = C.themeSpaces(s.board, s.themeId);   // the theme's own spaces, or back to the plain board's
+    if ((s.board.mapSet || '') !== want || songs(s.board) !== songs(C.boardFor(want))) C.applyMapSet(s.board, want);
+    else if (!moved) return false;
+    s.seq++; this.dirty = true;
     return true;
   }
   clan() {
@@ -1083,7 +1085,7 @@ export class Game extends DurableObject {
     if (!this.state) {
       const themeId = this.clan().theme;
       this.dirty = true;
-      this.state = E.createGame({ board: C.boardFor(mapSetFor(this.clan(), themeId)), cards: C.cardsFor(themeId), themeId, title: C.themes[themeId].title, rng });
+      this.state = E.createGame({ board: C.boardFor(mapSetFor(this.clan(), themeId), themeId), cards: C.cardsFor(themeId), themeId, title: C.themes[themeId].title, rng });
       this.meta = Object.assign(this.meta || {}, { nextCutoff: E.nextCutoff(this.state.settings) });
     }
     return this.state;
@@ -1387,7 +1389,7 @@ export class Game extends DurableObject {
           if (s.status === 'signup' && !a.signup) return { error: 'This game is still in sign-ups.' };
           delete this.meta.accDown;   // a new game's "AccSaber isn't answering" starts from its own first read
           const themeId = C.themes[a.theme] ? a.theme : s.themeId;
-          const board = a.board ? { ...a.board, custom: true } : C.boardFor(mapSetFor(this.clan(), themeId));
+          const board = a.board ? { ...a.board, custom: true } : C.boardFor(mapSetFor(this.clan(), themeId), themeId);
           const probs = E.checkBoard(board);
           if (probs.length) return { error: probs[0] };
           const keep = s.order.map((id) => s.players[id]);
@@ -1409,7 +1411,7 @@ export class Game extends DurableObject {
           if (s.status === 'running') return { error: 'This game is still running. End it first, then clear it.' };
           delete this.meta.accDown;
           const themeId = C.themes[a.theme] ? a.theme : s.themeId;
-          const board = C.boardFor(mapSetFor(this.clan(), themeId));
+          const board = C.boardFor(mapSetFor(this.clan(), themeId), themeId);
           const startsAt = Number(a.startsAt) > Date.now() + 60000 ? Number(a.startsAt) : null;
           const endsAt = Number(a.endsAt) > (startsAt || Date.now()) + 3600000 ? Number(a.endsAt) : null;
           this.state = E.createGame({ board, cards: C.cardsFor(themeId), themeId, title: C.gameTitle(themeId, board), settings: s.settings, rng, status: 'signup', startsAt, endsAt });
@@ -2234,6 +2236,7 @@ export class Game extends DurableObject {
     const now = Date.now();
     await this.sweepVisits(now);
     if (this.meta.accRebase) delete this.meta.accRebase;   // the old after-the-reset read, replaced by the day's last read in turn()
+    if (s.status === 'signup') this.syncMaps();   // before a due start: the game starts on its theme's songs and spaces
     await this.catchUp(now);
     // AccSaber mode: keep everyone's mission counts fresh even when nobody has the page open, so the
     // reminders, the thread and the day's last read work from current counts.

@@ -620,7 +620,7 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     g.discordPost = async (content, link, card, kind) => { posts.push({ kind, content, card: card || null }); return { ok: true, status: 200 }; };
     g.pushTo = async (subs, msg) => { pushes.push(msg); return { sent: subs.length, failed: 0 }; };
     clock = Date.UTC(2026, 11, 7, 12);
-    const board = C.boardFor(t.mapSet);
+    const board = C.boardFor(t.mapSet, tid);
     g.state = E.createGame({ board, cards: C.cardsFor(tid), themeId: tid, title: C.gameTitle(tid, board), status: 'signup', startsAt: clock + 2 * DAY, endsAt: clock + 20 * DAY,
       settings: acc ? { accsaber: true, timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0, exactFinish: true } : { exactFinish: true } });
     g.meta = { access: { mode: 'open', allowed: [], pending: [] }, push: [{ uid: '2', endpoint: 'https://push.example/2', tz: 'UTC' }] };
@@ -681,7 +681,7 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     g.posts = []; g.discordPost = async (content, link, card, kind) => { g.posts.push({ kind, content, card: card || null }); return { ok: true, status: 200 }; };
     g.songInfo = async (k) => ({ n: 'Song ' + k, a: 'Artist', m: 'Mapper', h: '' });
     clock = Date.UTC(2026, 11, 7, 12);
-    const board = C.boardFor(C.themes[tid].mapSet);
+    const board = C.boardFor(C.themes[tid].mapSet, tid);
     if (designer) { board.custom = true; board.title = designer; }
     g.state = E.createGame({ board, cards: C.cardsFor(tid), themeId: tid, title: C.gameTitle(tid, board), status: 'signup', startsAt: clock + 2 * DAY, endsAt: clock + 20 * DAY,
       settings: Object.assign(acc ? { accsaber: true, timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 } : {}, settings) });
@@ -690,6 +690,22 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     return g;
   };
   const all = (g) => JSON.stringify(g.posts);
+  // A theme's own spaces follow a theme switch in sign-ups, both ways, and never touch a running game or a designer board
+  {
+    const sp = (g) => { const b = g.state.board.spaces; return [b.L12.n, b.L23.type, b.L23.to || '', b.R8.to].join(); }, plain = '2,skip,,safe', own = '6,warp,L33,R12';
+    const h = await make('taco-christmas', BEATERS, false, null), seq = h.state.seq;
+    assert.strictEqual(sp(h), plain);
+    h.state.themeId = 'taco-newyear'; assert.strictEqual(h.syncMaps(), true); assert.strictEqual(sp(h), own, 'switching to the theme in sign-ups brings its spaces'); assert(h.state.seq > seq, 'open pages hear about it');
+    assert.strictEqual(h.syncMaps(), false, 'nothing left to change');
+    h.state.themeId = 'taco-christmas'; h.syncMaps(); assert.strictEqual(sp(h), plain, 'switching away puts the plain spaces back');
+    h.state.status = 'running'; h.state.themeId = 'taco-newyear'; h.syncMaps(); assert.strictEqual(sp(h), plain, 'a running game keeps its spaces');
+    const d = await make('taco-christmas', BEATERS, false, 'My board'); d.state.themeId = 'taco-newyear'; d.syncMaps(); assert.strictEqual(sp(d), plain, 'a designer board keeps its spaces');
+    // A sign-up saved on plain spaces whose start comes due with nobody on the page still starts on the theme's spaces
+    const q = await make('taco-newyear', BEATERS, false, null); C.themeSpaces(q.state.board, 'taco-christmas'); assert.strictEqual(sp(q), plain);
+    q.sweepVisits = async () => {}; let seenAt = null; q.catchUp = async () => { seenAt = sp(q); throw new Error('stop'); };
+    await q.alarmRun().catch((e) => assert.strictEqual(e.message, 'stop')); assert.strictEqual(seenAt, own, 'the alarm brings the spaces before it starts the game');
+    console.log('ok  theme spaces follow sign-ups only');
+  }
   // "1 maps"
   let g = await make('taco-christmas', BEATERS, false, null);
   g.mapCount = () => 1;

@@ -128,7 +128,7 @@ for (const type of TYPES) {
 }
 const chesterThemes = Object.keys(C.themes).filter((id) => !C.themes[id].family);
 for (const [id, t] of Object.entries(C.themes)) {
-  const b = C.boardFor(t.mapSet);
+  const b = C.boardFor(t.mapSet, id);
   const acc = R.board(b, t, { acc: true, still: true }), maps = R.board(b, t, { acc: false, still: true });
   need(!/!bsr|Map space|Play (this|one of these) map/.test(acc), 'theme ' + id, 'the board in an AccSaber game shows map codes or map wording');
   need(/!bsr/.test(maps), 'theme ' + id, 'the board in a map game shows no map codes (the AccSaber check above would prove nothing)');
@@ -139,7 +139,7 @@ const say = (x) => (x ? (x.title || '') + ' ' + (x.body || '') + ' ' + (x.reason
 // nobody is ever handed a map, and no reminder or roll message mentions one.
 for (const id of chesterThemes) {
   const rng = seeded(id.length * 7 + 3);
-  const s = E.createGame({ board: C.boardFor(C.themes[id].mapSet), cards: C.cardsFor(id), themeId: id, rng, settings: { accsaber: true, timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 } });
+  const s = E.createGame({ board: C.boardFor(C.themes[id].mapSet, id), cards: C.cardsFor(id), themeId: id, rng, settings: { accsaber: true, timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 } });
   ['a', 'b', 'c'].forEach((pid, i) => { E.addPlayer(s, { id: pid, name: pid, blId: 'bl' + pid }); E.chooseRoute(s, pid, i % 2 ? 'longer' : 'riskier'); });
   const said = [];
   for (let day = 0; day < 80 && s.status === 'running'; day++) {
@@ -192,7 +192,7 @@ for (const id of Object.keys(C.themes)) {
   const wrong = [];
   for (let g = 0; g < 30; g++) {
     const rng = seeded(g * 31 + id.length);
-    const s = E.createGame({ board: C.boardFor(C.themes[id].mapSet), cards: C.cardsFor(id), themeId: id, rng, settings: { exactFinish: true } });
+    const s = E.createGame({ board: C.boardFor(C.themes[id].mapSet, id), cards: C.cardsFor(id), themeId: id, rng, settings: { exactFinish: true } });
     ['a', 'b', 'c', 'd'].forEach((pid, i) => { E.addPlayer(s, { id: pid, name: pid }); E.chooseRoute(s, pid, i % 2 ? 'longer' : 'riskier'); });
     for (let day = 0; day < 400 && s.status === 'running'; day++) {
       for (const pid of s.order) {
@@ -209,6 +209,56 @@ for (const id of Object.keys(C.themes)) {
     }
   }
   need(!wrong.length, 'exact roll ' + id, wrong.length + ' escapes without the exact roll (a card, a space or a bigger roll took them out), like a ' + wrong[0]);
+}
+
+// ---- A theme's own spaces on the built-in board (`spaces` in content.js) --------------------------------------
+{
+  const plain = JSON.stringify(C.boardFor()), kindsOf = (b) => JSON.stringify(Object.keys(b.spaces).map((k) => [k, b.spaces[k].x, b.spaces[k].y, b.spaces[k].bsr || null]));
+  for (const [id, t] of Object.entries(C.themes)) {
+    const b = C.boardFor('', id), where = 'spaces ' + id;
+    if (!t.spaces) { need(JSON.stringify(b) === plain, where, 'a theme with no spaces of its own got a changed board'); continue; }
+    need(!E.checkBoard(b).length, where, E.checkBoard(b)[0]);
+    need(kindsOf(b) === kindsOf(C.boardFor()), where, 'a theme may only change what a space does, not its place, id or songs');
+    for (const [sid, o] of Object.entries(t.spaces)) {
+      const was = base.spaces[sid], sp = b.spaces[sid];
+      need(was, where, sid + ' is not on the board'); if (!was) continue;
+      need(!['map', 'task', 'exit'].includes(was.type) && !['map', 'task', 'exit'].includes(sp.type), where, sid + ' is a map, blocker or exit space, which map sets and the finish rely on');
+      need(!sp.kind || t.kinds[sp.kind], where, sid + ' shows an event the theme has no name for');
+      if (sp.type === 'warp') for (const r of Object.values(b.routes)) if (r.includes(sid)) {
+        need(r.includes(sp.to), where, sid + ' carries to ' + sp.to + ', which is not on the same route, so it would do nothing');
+        if (sp.kind === 'swim') need(r.indexOf(sp.to) > r.indexOf(sid), where, sid + ' is a shortcut that goes backwards');
+      }
+    }
+    for (const [k, v] of Object.entries(t.paths || {})) { const [a, z] = k.split('>'); need(b.spaces[a] && b.spaces[a].to === z && v.length === 6, where, 'path ' + k + ' does not match a shortcut on this board'); }
+    // Switching themes in sign-ups goes both ways and settles.
+    const s = C.boardFor('taco-christmas'), from = JSON.stringify(s);
+    need(C.themeSpaces(s, id) && !C.themeSpaces(s, id), where, 'themeSpaces should change the board once, then find nothing to do');
+    need(C.themeSpaces(s, 'taco-christmas'), where, 'switching away should put the plain spaces back');
+    const norm = (x) => { const y = JSON.parse(x); return JSON.stringify(Object.keys(y.spaces).map((k) => [k, Object.entries(y.spaces[k]).sort()])); };
+    need(norm(JSON.stringify(s)) === norm(from), where, 'switching to the theme and back should give the board it started with');
+    const own = Object.assign(C.boardFor(), { custom: true });
+    need(!C.themeSpaces(own, id), where, 'a designer board must keep its own spaces');
+  }
+}
+
+// ---- Fair routes on Taco's Lunar New Year ----------------------------------------------------------------------
+// Five players on each route, 600 games: neither route should own 1st place or the podium. The plain board gives the
+// Riskier route about 95% of 1st places and 78% of the podium; this theme's spaces bring that to about 65% and 51%.
+{
+  let first = 0, podium = 0; const G = 600;
+  for (let g = 0; g < G; g++) {
+    const rng = seeded(9000 + g), s = E.createGame({ board: C.boardFor('', 'taco-newyear'), cards: C.cardsFor('taco-newyear'), themeId: 'taco-newyear', rng });
+    for (let i = 0; i < 10; i++) { E.addPlayer(s, { id: 'p' + i, name: 'p' + i }); E.chooseRoute(s, 'p' + i, i < 5 ? 'longer' : 'riskier'); }
+    for (let day = 0; day < 90 && s.status === 'running' && s.finishOrder.length < 3; day++) {
+      const turn = s.order.slice(); for (let i = turn.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [turn[i], turn[j]] = [turn[j], turn[i]]; }
+      for (const pid of turn) { const p = s.players[pid]; while (E.canRoll(s, pid).ok) { E.roll(s, pid, { rng }); p.tasks.slice().forEach((t) => E.completeTask(s, pid, t.id, { by: 'test' })); } }
+      E.advanceDay(s);
+    }
+    s.finishOrder.slice(0, 3).forEach((pid, i) => { if (+pid.slice(1) >= 5) { podium++; if (!i) first++; } });
+  }
+  const f = Math.round(first / G * 100), p = Math.round(podium / G / 3 * 100);
+  need(f >= 42 && f <= 72 && p >= 40 && p <= 60, 'fair routes', 'with five players on each route, Riskier takes ' + f + '% of 1st places and ' + p + '% of the podium');
+  if (process.env.SHOW) console.log('fair routes: Riskier 1st ' + f + '%, podium ' + p + '%');
 }
 
 // ---- Browser storage -------------------------------------------------------------------------------------

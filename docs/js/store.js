@@ -57,7 +57,7 @@
   }
 
   DemoStore.prototype.fresh = function (themeId, board, withHistory, startsAt, endsAt) {
-    var b = board || C.boardFor((C.themes[themeId] || {}).mapSet);
+    var b = board || C.boardFor((C.themes[themeId] || {}).mapSet, themeId);
     var s = E.createGame({ board: b, cards: C.cardsFor(themeId), themeId: themeId, title: C.gameTitle(themeId, b), status: startsAt ? 'signup' : 'running', startsAt: startsAt || null, endsAt: endsAt || null });
     DEMO_PLAYERS.forEach(function (p) { E.addPlayer(s, p); });
     // bots pick routes; you pick yours in the app
@@ -248,6 +248,7 @@
         case 'settings': Object.assign(s.settings, a.patch || {}); return Promise.resolve(done(s.settings));
         case 'theme':
           s.themeId = a.theme; s.title = C.gameTitle(a.theme, s.board);
+          if (s.status === 'signup') C.themeSpaces(s.board, a.theme);   // like the game server: only before the first roll
           var words = C.cardsFor(a.theme), byId = {}; words.forEach(function (c) { byId[c.id] = c; });
           // A theme with its own deck brings its cards before the game starts; once it's running, cards keep their effects and only take the new words.
           if (!E.sameCards(s.cards, words) && s.status !== 'running') E.swapCards(s, words);
@@ -274,7 +275,7 @@
         case 'clearGame': {
           if (s.status === 'running') return Promise.reject(new Error('This game is still running. End it first, then clear it.'));
           var cs = a.startsAt > Date.now() + 60000 ? a.startsAt : null, ct = a.theme || s.themeId;
-          var ns = E.createGame({ board: C.boardFor((C.themes[ct] || {}).mapSet), cards: C.cardsFor(ct), themeId: ct, title: C.themes[ct].title, settings: s.settings, status: 'signup', startsAt: cs, endsAt: a.endsAt > (cs || Date.now()) + 3600000 ? a.endsAt : null });
+          var ns = E.createGame({ board: C.boardFor((C.themes[ct] || {}).mapSet, ct), cards: C.cardsFor(ct), themeId: ct, title: C.themes[ct].title, settings: s.settings, status: 'signup', startsAt: cs, endsAt: a.endsAt > (cs || Date.now()) + 3600000 ? a.endsAt : null });
           ns.seq = (s.seq || 0) + 1; self.state = ns; self.me = null;
           return Promise.resolve(done({}));
         }

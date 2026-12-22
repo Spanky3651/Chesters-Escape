@@ -358,7 +358,7 @@
       $('dzFor').innerHTML = 'Working on the <b>' + esc(clan.name) + '</b> game. Boards and themes here are for ' + esc(clan.name) + ' only.';
       $('dzFor').hidden = false;
     }
-    board = load() || C.boardFor((C.themes[themeId] || {}).mapSet);
+    board = load() || C.boardFor((C.themes[themeId] || {}).mapSet, themeId);
     bind(); render(); updateUndo();
   });
 })();

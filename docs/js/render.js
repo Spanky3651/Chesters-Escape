@@ -645,6 +645,8 @@
       if (sp.type !== 'warp' || !board.spaces[sp.to]) return;
       var to = board.spaces[sp.to], good = sp.kind === 'swim';
       var col = good ? L.good : L.warpBad;
+      var own = !board.background && !board.custom && theme.paths && theme.paths[id + '>' + sp.to];   // a theme's own path for a shortcut it moved
+      if (own && Math.abs(sp.x - own[0]) < 40 && Math.abs(sp.y - own[1]) < 40) { o += '<path d="M' + own[0] + ',' + own[1] + ' Q' + own[2] + ',' + own[3] + ' ' + own[4] + ',' + own[5] + '" fill="none" stroke="' + col + '" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" opacity=".95" marker-end="url(#mArrow' + (good ? 'G' : 'R') + ')"/>'; return; }
       var mx = (sp.x + to.x) / 2 + (good ? 60 : -50), my = (sp.y + to.y) / 2 + (good ? 60 : -40);
       o += '<path d="M' + sp.x + ',' + sp.y + ' Q' + mx + ',' + my + ' ' + to.x + ',' + to.y + '" fill="none" stroke="' + col + '" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" opacity=".95" marker-end="url(#mArrow' + (good ? 'G' : 'R') + ')"/>';
     });
