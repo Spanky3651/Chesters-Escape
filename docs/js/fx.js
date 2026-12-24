@@ -57,16 +57,31 @@
     var el = l.lastElementChild; setTimeout(function () { if (el) el.remove(); }, ms || 1400);
     return el;
   }
+  // A speech bubble under a speaker who sits close to the top of the board (xy.low is his bottom edge). The words are
+  // measured once drawn, so the bubble fits them in any font and stays inside the part of the board on screen.
+  function say(svg, xy, text, big, ms) {
+    var fs = big ? 33 : 19, lh = fs * 1.25, px = fs * .8, py = fs * .55, tail = fs * .6, cap = big ? 22 : 28, rows = [''];
+    String(text).split(' ').forEach(function (w) { var r = rows[rows.length - 1]; if (r && (r + ' ' + w).length > cap) rows.push(w); else rows[rows.length - 1] = r ? r + ' ' + w : w; });
+    var g = add(svg, '<g><g class="fx-say" style="animation-duration:' + (ms || 1500) / 1000 + 's"><path/><text font-size="' + fs + '" text-anchor="middle">' +
+      rows.map(function (r, i) { return '<tspan x="0" y="' + (tail + py + fs * .86 + i * lh).toFixed(1) + '">' + esc(r) + '</tspan>'; }).join('') + '</text></g></g>', ms || 1500);
+    var v = svg.viewBox.baseVal, half = g.querySelector('text').getBBox().width / 2 + px, h = tail + py * 2 + fs + (rows.length - 1) * lh, rad = fs * .7;
+    var x = clamp(xy.x, v.x + half + 10, v.x + v.width - half - 10), tx = clamp(xy.x - x, -half + rad + tail, half - rad - tail), n = function (k) { return k.toFixed(1); };
+    g.setAttribute('transform', 'translate(' + n(x) + ',' + n(xy.low + 4) + ')');
+    var a = 'a' + n(rad) + ',' + n(rad) + ' 0 0 1 ', b = n(rad), c = n(-rad);
+    g.querySelector('path').setAttribute('d', 'M' + n(-half + rad) + ',' + n(tail) + 'H' + n(tx - tail * .8) + 'L' + n(tx) + ',0L' + n(tx + tail * .8) + ',' + n(tail) + 'H' + n(half - rad) + a + b + ',' + b +
+      'V' + n(h - rad) + a + c + ',' + b + 'H' + n(-half + rad) + a + c + ',' + c + 'V' + n(tail + rad) + a + b + ',' + c + 'Z');
+    g.firstElementChild.style.transformOrigin = n(tx) + 'px 0px';   // it grows out of the tail
+  }
   var fx = {
     pop: function (svg, xy, text, cls, ms) {
       // Long lines wrap onto two or three rows and stay inside the board. On a phone-sized board the hero's lines are
       // drawn bigger, and a new line replaces the last one, so quick taps stay readable.
       var egg = cls === 'egg', big = egg && svg.getBoundingClientRect().width < 520;
-      if (egg) Array.prototype.forEach.call(svg.querySelectorAll('.fx-pop.egg'), function (e) { (e.parentNode || e).remove(); });
+      if (egg) Array.prototype.forEach.call(svg.querySelectorAll('.fx-pop.egg, .fx-say'), function (e) { (e.parentNode || e).remove(); });
+      if (egg && xy.low) return say(svg, xy, text, big, ms);
       var words = String(text).split(' '), rows = [''], cap = big ? 20 : 26;
       words.forEach(function (w) { var r = rows[rows.length - 1]; if (r && (r + ' ' + w).length > cap) rows.push(w); else rows[rows.length - 1] = r ? r + ' ' + w : w; });
       var wide = Math.max.apply(null, rows.map(function (r) { return r.length; })) * (big ? 18.5 : 11.5), x = clamp(xy.x, wide / 2 + 8, 1000 - wide / 2 - 8), lh = big ? 42 : 26, y = xy.y - 34;
-      if (xy.low && y - (rows.length - 1) * lh < 70) y = xy.low + (big ? 78 : 62) + (rows.length - 1) * lh;   // no room above: under the speaker
       var body = rows.length === 1 ? esc(text) : rows.map(function (r, i) { return '<tspan x="0" dy="' + (i ? lh : -(rows.length - 1) * lh) + '">' + esc(r) + '</tspan>'; }).join('');
       add(svg, '<g transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')"><text class="fx-pop ' + (cls || '') + (big ? ' big' : '') + '" text-anchor="middle"' + (ms ? ' style="animation-duration:' + (ms / 1000) + 's"' : '') + '>' + body + '</text></g>', ms || 1500);
     },

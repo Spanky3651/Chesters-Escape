@@ -196,6 +196,12 @@
 
   // The theme's main character: Chester, or Taco on the Beaters themes.
   function hero(x, y, s, theme) { return theme && theme.hero === 'taco' ? taco(x, y, s, hatFor(theme)) : chester(x, y, s, theme ? hatFor(theme) : 'none'); }
+  // The hero beside the game's name (viewBox -36 -42 72 80). Themes listed here use the hero from their board art, so the two match.
+  var ART_MARK = { 'taco-newyear': 1 };
+  function mark(theme) {
+    var a = theme && ART_MARK[theme.id] && theme.artHero;
+    return a ? '<image href="' + esc(a.src) + '" x="-36" y="-34" width="72" height="' + (72 * a.h / a.w).toFixed(1) + '"/>' : hero(0, 0, 1, theme);
+  }
 
 
   // ---- Thanksgiving farm art --------------------------------------------------
@@ -915,7 +921,7 @@
   function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s; }
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
 
-  root.CGRender = {
+  root.CGRender = { mark: mark,
     board: board, placeTokens: placeTokens, layoutTokens: layoutTokens, tokenXY: tokenXY,
     playerColor: playerColor, initials: initials, pic: pic, chester: chester, taco: taco, hero: hero, dieIcon: function () { return DIE_ICON; }, setFavicon: setFavicon, cardArt: cardArt, isImg: isImg, faviconSvg: faviconSvg, hatFor: hatFor, label: label, esc: esc
   };

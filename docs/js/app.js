@@ -426,7 +426,7 @@
     R.setFavicon(t);
     preloadDeck(t);
     $('gameTitle').innerHTML = titleHtml(s.title || t.title, t);   // a designer board's own name wins (C.gameTitle)
-    $('brandCrow').innerHTML = R.hero(0, 0, 1, t);
+    $('brandCrow').innerHTML = R.mark(t);
     $('dayNum').textContent = s.status === 'finished' ? 'Game over' : E.isHidden(s) ? 'Hidden from players' : s.status === 'signup' ? (E.signupsOpen(s) ? 'Sign-ups open' : 'Sign-ups closed') : 'Day ' + s.day;
     $('hostBtn').hidden = !store.isHost || adminCard() || skullInCard();   // the skull lives in the host's own card (player or join card)
     $('playlistBtn').hidden = E.isAcc(s);   // AccSaber mode has no maps
@@ -2239,7 +2239,7 @@
     if (!warm && eggTaps < (kind === 'hero' ? 3 : 1)) return;
     eggTaps = 0; eggSeen[kind] = (eggSeen[kind] || 0) + 1;
     var bb = el.getBBox(), xy = { x: bb.x + bb.width / 2, y: bb.y + bb.height * .3 };
-    if (theme().artLayers) xy.low = bb.y + bb.height;   // this board's Taco sits close to the top: long lines go under him
+    if (theme().artLayers) xy.low = bb.y + bb.height;   // this board's Taco sits close to the top: his lines go in a speech bubble under him
     track('egg-' + kind);
     if (kind !== 'hero') {
       eggAnim(el, 'egg-go', 1100);
@@ -4037,7 +4037,7 @@
     document.body.classList.add('gated');
     if (t) { document.body.setAttribute('data-theme', t.look || t.id); $('gameTitle').textContent = t.title; document.title = t.title; }
     R.setFavicon(t);
-    if (t) $('brandCrow').innerHTML = R.hero(0, 0, 1, t);
+    if (t) $('brandCrow').innerHTML = R.mark(t);
     else { $('brandCrow').setAttribute('viewBox', '0 0 64 64'); $('brandCrow').innerHTML = BSG_LOGO; }
     if (g.kind !== 'choose') renderClanSwitch(g);
     // Signed out (or the server is unreachable and nobody is signed in on this browser): the landing page from index.html.
