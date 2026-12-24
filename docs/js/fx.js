@@ -72,7 +72,19 @@
       'V' + n(h - rad) + a + c + ',' + b + 'H' + n(-half + rad) + a + c + ',' + c + 'V' + n(tail + rad) + a + b + ',' + c + 'Z');
     g.firstElementChild.style.transformOrigin = n(tx) + 'px 0px';   // it grows out of the tail
   }
+  // How dark the sky is at a time of day on the player's own clock: 0 by day, 1 at night. The sun comes up from
+  // 6 to 7 AM and goes down from 6 to 7 PM.
+  function nightAt(d) {
+    var h = d.getHours() + d.getMinutes() / 60;
+    return h >= 7 && h < 18 ? 0 : h >= 19 || h < 6 ? 1 : h < 7 ? 7 - h : h - 18;
+  }
+  var NIGHT = .72;   // the dark at full night, and at the height of a fireworks show by day
   var fx = {
+    // Day or night over a board whose art has open sky (render.js ART_FX sky). Does nothing on other boards.
+    night: function (svg, v) {
+      var r = svg && svg.querySelector('.sky-night'); if (!r) return;
+      r._night = v; r.setAttribute('opacity', (NIGHT * v).toFixed(3));
+    },
     pop: function (svg, xy, text, cls, ms) {
       // Long lines wrap onto two or three rows and stay inside the board. On a phone-sized board the hero's lines are
       // drawn bigger, and a new line replaces the last one, so quick taps stay readable.
@@ -122,7 +134,7 @@
       o = o || {};
       var spots = JSON.parse(g.getAttribute('data-spots') || '[]'), from = +g.getAttribute('data-from') || 800, calm = still();
       var COL = [['#ffd84d', '#fff3b0'], ['#ff4d5e', '#ffd0b0'], ['#ff8fc4', '#ffe3f0'], ['#6fe39a', '#e6ffd8'], ['#8fd0ff', '#ffffff'], ['#ffa53c', '#fff0c0']];
-      var shots = [], t0 = performance.now(), bag = [];
+      var shots = [], t0 = performance.now(), bag = [], nr = svg.querySelector('.sky-night'), dark = nr && nr._night || 0;   // at night the show only needs a little more dark
       for (var i = 0; i < n; i++) {
         if (!bag.length) { bag = spots.slice(); for (var b = bag.length - 1; b > 0; b--) { var q = Math.floor(Math.random() * (b + 1)), w = bag[b]; bag[b] = bag[q]; bag[q] = w; } }
         var s = bag.pop(), big = 84 + Math.random() * 44, kind = i % 3, m = kind === 2 ? 50 : 38, sp = [];
@@ -145,7 +157,7 @@
       function frame(now) {
         if (!g.isConnected) return;
         var t = now - t0, live = false;
-        dusk.setAttribute('opacity', (.72 * clamp(Math.min(t / 700, (last - t) / 900), 0, 1)).toFixed(2));
+        dusk.setAttribute('opacity', ((NIGHT - .5 * dark) * clamp(Math.min(t / 700, (last - t) / 900), 0, 1)).toFixed(2));
         shots.forEach(function (s) {
           var u = t - s.at; if (s.done) return; live = true; if (u < 0) return;
           if (u >= s.up + LIFE && !s.a) { if (s.r) s.r.remove(); s.done = true; return; }   // went off while the tab was hidden: skip it quietly
@@ -700,5 +712,5 @@
     return out;
   }
 
-  root.CGFx = { STUCK_SPOTS: Object.keys(STUCK).concat('mud'), rxIcon: rxIcon, rxLabel: rxLabel, rxOrder: rxOrder, rxCounts: rxCounts, Camera: Camera, fx: fx, grade: grade, badgeList: badgeList, BADGES: BADGES, BADGE_BY: BADGE_BY, badgesFor: badgesFor, flair: flair, rivals: rivals, shareCard: shareCard, eggLine: eggLine, eggLines: eggLines, eggContext: eggContext, DIZZY: DIZZY, LEGEND: LEGEND, still: still };
+  root.CGFx = { nightAt: nightAt, STUCK_SPOTS: Object.keys(STUCK).concat('mud'), rxIcon: rxIcon, rxLabel: rxLabel, rxOrder: rxOrder, rxCounts: rxCounts, Camera: Camera, fx: fx, grade: grade, badgeList: badgeList, BADGES: BADGES, BADGE_BY: BADGE_BY, badgesFor: badgesFor, flair: flair, rivals: rivals, shareCard: shareCard, eggLine: eggLine, eggLines: eggLines, eggContext: eggContext, DIZZY: DIZZY, LEGEND: LEGEND, still: still };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

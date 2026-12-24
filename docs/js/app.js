@@ -93,6 +93,7 @@
       svgEl = $('boardWrap').querySelector('svg');
       cam = new X.Camera(svgEl);
       builtKey = key;
+      applyNight();
       addCovers();
       artWait(s, t);
     }
@@ -1289,7 +1290,7 @@
     lastStatus = st().status;
     renderHeader(); renderBoard(); renderMe(); renderTurn(); renderFeed(); renderStandings(); renderBar(); renderReplayBtn(); accWaitTick();
     if (!$('hostDrawer').hidden) renderHost();
-    applyDusk(); rxNotice();
+    applyDusk(); applyNight(); rxNotice();
   }
 
   // ---- rolling and animation --------------------------------------------------------
@@ -2100,6 +2101,14 @@
     }, 100);
   }
 
+  // ---- day and night: boards with open sky follow the player's own clock (Taco's Lunar New Year) ---------
+  // ?hour=22 shows the board at that hour, to check the look.
+  var hourTest = (function () { var m = location.search.match(/[?&]hour=(\d+(?:\.\d+)?)/); return m ? Number(m[1]) % 24 : null; })();
+  function applyNight() {
+    var d = new Date(); if (hourTest != null) d.setHours(Math.floor(hourTest), Math.round(hourTest % 1 * 60));
+    FX.night(svgEl, X.nightAt(d));
+  }
+
   // ---- dusk: the board darkens in the last hour of a game day ------------------------------------
   var duskTest = (function () { var m = location.search.match(/[?&]dusk=(\d+)/); return m ? Number(m[1]) : null; })();
   function applyDusk() {
@@ -2527,7 +2536,7 @@
   function howTile(sp) {
     if (!svgEl) return '<span class="hw-tile"></span>';
     var c = svgEl.cloneNode(true);
-    ['.tokens', '.hl', '.fxl', '.atmo', '.prev', '.bfx', '.sky-fx'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
+    ['.tokens', '.hl', '.fxl', '.atmo', '.prev', '.bfx', '.sky-fx', '.sky-night'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
     Array.prototype.forEach.call(c.querySelectorAll('.sp'), function (n) { n.classList.remove('sel', 'lit', 'mine'); n.setAttribute('tabindex', '-1'); n.removeAttribute('role'); });
     c.setAttribute('viewBox', (sp.x - 37) + ' ' + (sp.y - 37) + ' 74 74');
     c.setAttribute('class', 'hw-tile'); c.setAttribute('aria-hidden', 'true'); c.removeAttribute('role'); c.removeAttribute('aria-label');
@@ -4196,6 +4205,7 @@
     if (!seen) openHow();
     else if (!maybeSwap(rest)) rest();
     setInterval(applyDusk, 30000);
+    setInterval(applyNight, 30000);
     scuffleSoon();
     writeSeen();
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') writeSeen(true); });

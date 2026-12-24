@@ -413,6 +413,7 @@
       var afx = !board.background && ART_FX[theme.id];   // a theme whose own art moves
       o += '<image' + (board.background || afx ? ' id="bgArt"' : '') + ' href="' + esc(art) + '" x="0" y="0" width="1000" height="1000" preserveAspectRatio="xMidYMid slice"/>';
       if (afx && afx.sky && !still) o += '<mask id="skyMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000"><image href="' + esc(afx.sky.mask) + '" width="1000" height="1000"/></mask>' +
+        '<g mask="url(#skyMask)" aria-hidden="true"><rect class="sky-night" width="1000" height="1000" fill="#040824" opacity="0"/></g>' +
         '<g class="sky-fx" mask="url(#skyMask)" data-spots="' + esc(JSON.stringify(afx.sky.spots)) + '" data-from="' + afx.sky.from + '" aria-hidden="true"></g>';
       // Pieces of the art on their own layers (branches, lanterns). The art has nothing behind them, so they are drawn even when still.
       if (!board.background) (theme.artLayers || []).forEach(function (l, i) {
@@ -704,7 +705,7 @@
   };
   // The same kind of life for a theme's own art, by theme id. stars twinkle, petals blow off the blossom trees,
   // rings spread from a rock in the water, and sky is where Taco's fireworks go off: the mask is the open sky, so they
-  // rise from behind the hills and stay behind the title; spots are [x, y] bursts, from is the height they start at.
+  // rise from behind the hills and stay behind the title. The same sky is dark at night in the player's own time (fx.night). spots are [x, y] bursts, from is the height they start at.
   var ART_FX = {
     'taco-newyear': {
       lanterns: [[52.6, 100.5, 64], [932, 102, 68]],
