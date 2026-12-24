@@ -72,18 +72,102 @@
       'V' + n(h - rad) + a + c + ',' + b + 'H' + n(-half + rad) + a + c + ',' + c + 'V' + n(tail + rad) + a + b + ',' + c + 'Z');
     g.firstElementChild.style.transformOrigin = n(tx) + 'px 0px';   // it grows out of the tail
   }
+  // The finish on a board whose hero has somewhere to go: he pops up at the exit, hops twice for joy, then leaps in at
+  // the door (home) and gets small. inside() runs as he goes in.
+  function goHome(svg, xy, theme, home, inside) {
+    var l = layer(svg);
+    l.insertAdjacentHTML('beforeend', '<g class="fx-exit" transform="translate(' + xy.x + ',' + xy.y + ')"><circle class="fx-gate" r="40"/><circle class="fx-gate g2" r="40"/></g>'); var gate = l.lastElementChild;
+    l.insertAdjacentHTML('beforeend', '<g class="fx-hero"><g class="fx-hero-in">' + R.mark(theme) + '</g></g>'); var hero = l.lastElementChild, t0 = 0, dur = 2000;
+    return new Promise(function (resolve) {
+      function frame(t) {
+        t0 = t0 || t;
+        var k = Math.min(1, (t - t0) / dur), x = xy.x, y = xy.y - 8, s = 1.15, a = 0, o = 1;
+        if (k < .15) s = 1.15 * k / .15;
+        else if (k < .55) { var h = (k - .15) / .2 % 1; y -= Math.sin(h * Math.PI) * 34; a = Math.sin(h * Math.PI * 2) * 8; }
+        else { var e = (k - .55) / .45; x += (home[0] - xy.x) * e; y += (home[1] - y) * e - Math.sin(e * Math.PI) * 95; s = 1.15 - .95 * e * e; a = e * 360; o = e > .85 ? (1 - e) / .15 : 1; }
+        hero.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + s.toFixed(3) + ') rotate(' + a.toFixed(1) + ')'); hero.setAttribute('opacity', o.toFixed(2));
+        if (k < 1) { requestAnimationFrame(frame); return; }
+        hero.remove(); gate.remove(); if (inside) inside(); resolve();
+      }
+      requestAnimationFrame(frame);
+    });
+  }
   // How dark the sky is at a time of day on the player's own clock: 0 by day, 1 at night. The sun comes up from
   // 6 to 7 AM and goes down from 6 to 7 PM.
   function nightAt(d) {
     var h = d.getHours() + d.getMinutes() / 60;
     return h >= 7 && h < 18 ? 0 : h >= 19 || h < 6 ? 1 : h < 7 ? 7 - h : h - 18;
   }
+  // The real moon: 0 new, .5 full, back to 1. Counted from the new moon of Jan 6 2000.
+  function moonPhase(d) { var p = (d.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000 / 29.530588853 % 1; return p < 0 ? p + 1 : p; }
+  var LAND = .56;
   var NIGHT = .72;   // the dark at full night, and at the height of a fireworks show by day
   var fx = {
     // Day or night over a board whose art has open sky (render.js ART_FX sky). Does nothing on other boards.
-    night: function (svg, v) {
+    // The land darkens with it, and the moon (in tonight's phase), fireflies and floating lanterns come out.
+    night: function (svg, v, phase) {
       var r = svg && svg.querySelector('.sky-night'); if (!r) return;
       r._night = v; r.setAttribute('opacity', (NIGHT * v).toFixed(3));
+      var land = svg.querySelector('.land-night'), dark = svg.querySelector('.after-dark'), moon = svg.querySelector('.moon');
+      if (land) land.setAttribute('opacity', (LAND * v).toFixed(3));
+      if (dark) { dark.setAttribute('opacity', v.toFixed(3)); dark.style.display = v ? '' : 'none'; }
+      if (!moon) return;
+      moon.setAttribute('opacity', v.toFixed(3));
+      if (phase == null) return;
+      // Lit from the right while it fills, from the left while it empties.
+      var R = +moon.getAttribute('data-r'), wax = phase <= .5, k = Math.cos(phase * 2 * Math.PI), lit = (1 - k) / 2;
+      var p = moon.querySelector('clipPath path');
+      p.setAttribute('d', 'M0,' + -R + 'A' + R + ',' + R + ' 0 0 ' + (wax ? 1 : 0) + ' 0,' + R + 'A' + (Math.abs(k) * R).toFixed(2) + ',' + R + ' 0 0 ' + ((k > 0) === wax ? 0 : 1) + ' 0,' + -R + 'Z');
+      moon.querySelector('.moon-glow').setAttribute('opacity', (.15 + .85 * lit).toFixed(2));
+    },
+    // The dragon leaves its spot over the top, crosses the sky behind the spaces and comes back.
+    dragon: function (svg) {
+      var g = svg && svg.querySelector('.art-flies'); if (!g || still() || !g.animate || g._fly) return false;
+      var b = g.getBBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2, T = 13000;
+      g.style.transformOrigin = cx + 'px ' + cy + 'px';
+      var at = function (t, x, y, a, e) { return { offset: t / T, transform: 'translate(' + (x - cx).toFixed(1) + 'px,' + (y - cy).toFixed(1) + 'px) rotate(' + a + 'deg)', easing: e || 'linear' }; };
+      var ks = [at(0, cx, cy, 0, 'ease-in'), at(1500, cx - 60, -70, 14), at(1500, 1090, 470, 0)], N = 10;
+      for (var i = 1; i < N; i++) { var k = i / N; ks.push(at(1500 + 9300 * k, 1090 - 1180 * k, 470 + Math.sin(k * Math.PI) * 195 + Math.sin(k * Math.PI * 5) * 16, (Math.cos(k * Math.PI) * -9).toFixed(1))); }
+      ks.push(at(10800, -90, 470, 9), at(10800, cx + 70, -70, -12, 'ease-out'), at(T, cx, cy, 0));
+      g._fly = g.animate(ks, { duration: T }); g._fly.onfinish = g._fly.oncancel = function () { g._fly = null; };
+      return true;
+    },
+    // Boats: a token rides its shortcut's dotted path from a to b, in a little boat, or spinning when the current takes it.
+    // Null when the board has no such path or motion is off, so the caller moves it the usual way.
+    // o: tok (the token), id (the space), boat, ms, step(xy) while it goes, skip() to jump ahead, land() to put the real token down.
+    ride: function (svg, a, b, o) {
+      var path = svg.querySelector('.links path[data-warp="' + cssq(o.id) + '"]'), tok = o.tok;
+      if (still() || !path || !tok) return null;
+      var len = path.getTotalLength(), p0 = path.getPointAtLength(0), p1 = path.getPointAtLength(len), d0 = Math.hypot(p0.x - a.x, p0.y - a.y), d1 = Math.hypot(b.x - p1.x, b.y - p1.y), all = d0 + len + d1;
+      function at(d) {
+        if (d < d0) return { x: a.x + (p0.x - a.x) * d / d0, y: a.y + (p0.y - a.y) * d / d0 };
+        if (d <= d0 + len) return path.getPointAtLength(d - d0);
+        var k = (d - d0 - len) / (d1 || 1); return { x: p1.x + (b.x - p1.x) * k, y: p1.y + (b.y - p1.y) * k };
+      }
+      var l = layer(svg); l.insertAdjacentHTML('beforeend', '<g class="fx-ride">' + (o.boat ? '<path d="M-42,-2Q-34,8 0,8T42,-2L36,12H-36Z" fill="#6d1119"/>' : '') + '<g class="fx-rider"></g>' +
+        (o.boat ? '<path d="M-44,-6Q-32,14 0,14T44,-6Q42,30 20,33H-20Q-42,30 -44,-6Z" fill="#c4232f" stroke="#f2c046" stroke-width="3" stroke-linejoin="round"/><path d="M-36,17Q0,29 36,17" fill="none" stroke="#f2c046" stroke-width="2.4" stroke-linecap="round"/><circle cx="-45" cy="-8" r="4.5" fill="#f2c046"/><circle cx="45" cy="-8" r="4.5" fill="#f2c046"/>' : '') + '</g>');
+      var g = l.lastElementChild, rider = g.querySelector('.fx-rider'), c = tok.querySelector('.tok-in').cloneNode(true);
+      Array.prototype.forEach.call(c.querySelectorAll('.tag, title'), function (n) { n.remove(); });
+      c.removeAttribute('class'); rider.appendChild(c); tok.style.visibility = 'hidden';
+      var t0 = 0, ms = o.ms || clamp(700 + all * 3, 1200, 2000), wake = 0, seen = 0;
+      return new Promise(function (resolve) {
+        function frame(t) {
+          t0 = t0 || t;
+          var k = o.skip && o.skip() || !svg.isConnected ? 1 : Math.min(1, (t - t0) / ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, q = at(all * e);
+          g.setAttribute('transform', 'translate(' + q.x.toFixed(1) + ',' + q.y.toFixed(1) + ')' + (o.boat ? ' rotate(' + (Math.sin(t / 170) * 5).toFixed(1) + ')' : ''));
+          if (o.boat) rider.setAttribute('transform', 'translate(0,-8) scale(.92)'); else rider.setAttribute('transform', 'rotate(' + (e * -720).toFixed(0) + ')');
+          if (t - wake > 170 && k < 1) { wake = t; add(svg, '<ellipse class="fx-wake" cx="' + q.x.toFixed(0) + '" cy="' + (q.y + (o.boat ? 30 : 16)).toFixed(0) + '" rx="26" ry="8"/>', 900); }
+          if (o.step && t - seen > 200) { seen = t; o.step(q); }
+          if (k < 1) { requestAnimationFrame(frame); return; }
+          tok.style.transition = 'none'; o.land(); void tok.getBoundingClientRect(); tok.style.transition = ''; tok.style.visibility = ''; g.remove(); resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+    },
+    // The palace windows flare when somebody makes it in.
+    palace: function (svg, at) {
+      if (still()) return;
+      add(svg, '<g transform="translate(' + at[0] + ',' + at[1] + ')"><circle class="fx-palace" r="105" fill="url(#bfxGlow)"/><circle class="fx-palace p2" r="52" fill="url(#bfxGlow2)"/></g>', 3400);
     },
     pop: function (svg, xy, text, cls, ms) {
       // Long lines wrap onto two or three rows and stay inside the board. On a phone-sized board the hero's lines are
@@ -134,7 +218,7 @@
       o = o || {};
       var spots = JSON.parse(g.getAttribute('data-spots') || '[]'), from = +g.getAttribute('data-from') || 800, calm = still();
       var COL = [['#ffd84d', '#fff3b0'], ['#ff4d5e', '#ffd0b0'], ['#ff8fc4', '#ffe3f0'], ['#6fe39a', '#e6ffd8'], ['#8fd0ff', '#ffffff'], ['#ffa53c', '#fff0c0']];
-      var shots = [], t0 = performance.now(), bag = [], nr = svg.querySelector('.sky-night'), dark = nr && nr._night || 0;   // at night the show only needs a little more dark
+      var shots = [], t0 = performance.now(), bag = [], nr = svg.querySelector('.sky-night'), dark = nr && nr._night || 0, land = svg.querySelector('.land-night');   // at night the show only needs a little more dark
       for (var i = 0; i < n; i++) {
         if (!bag.length) { bag = spots.slice(); for (var b = bag.length - 1; b > 0; b--) { var q = Math.floor(Math.random() * (b + 1)), w = bag[b]; bag[b] = bag[q]; bag[q] = w; } }
         var s = bag.pop(), big = 84 + Math.random() * 44, kind = i % 3, m = kind === 2 ? 50 : 38, sp = [];
@@ -153,11 +237,13 @@
         for (var i = 0; i < s.sp.length; i++) { var q = s.sp[i]; d += 'M' + (s.x + q[0] * b).toFixed(1) + ' ' + (s.y + q[1] * b + fb).toFixed(1) + 'L' + (s.x + q[0] * a).toFixed(1) + ' ' + (s.y + q[1] * a + fall).toFixed(1); h += 'M' + (s.x + q[0] * a).toFixed(1) + ' ' + (s.y + q[1] * a + fall).toFixed(1) + 'h.1'; }
         return [d, h];
       }
-      function end() { g.textContent = ''; g._show = false; }
+      function ground(v) { if (land && nr) land.setAttribute('opacity', (LAND * Math.max(nr._night || 0, v)).toFixed(3)); }   // by day the hills go dark for the show too
+      function end() { g.textContent = ''; g._show = false; ground(0); }
       function frame(now) {
         if (!g.isConnected) return;
         var t = now - t0, live = false;
         dusk.setAttribute('opacity', ((NIGHT - .5 * dark) * clamp(Math.min(t / 700, (last - t) / 900), 0, 1)).toFixed(2));
+        ground(clamp(Math.min(t / 700, (last - t) / 900), 0, 1));
         shots.forEach(function (s) {
           var u = t - s.at; if (s.done) return; live = true; if (u < 0) return;
           if (u >= s.up + LIFE && !s.a) { if (s.r) s.r.remove(); s.done = true; return; }   // went off while the tab was hidden: skip it quietly
@@ -172,7 +258,7 @@
             s.g = path(s.c[0], 9); s.a = path(s.c[0], 3); s.h = path(s.c[1], 4.6); if (o.onPop) o.onPop();
           }
           var z = Math.min(1, (u - s.up) / LIFE), kk = calm ? .55 : z, op = calm ? Math.sin(z * Math.PI) : z < .45 ? 1 : 1 - (z - .45) / .55, d = sparks(s, kk, .15);
-          s.a.setAttribute('d', d[0]); s.g.setAttribute('d', d[0]); s.h.setAttribute('d', d[1]); s.a.setAttribute('opacity', op.toFixed(2)); s.h.setAttribute('opacity', op.toFixed(2)); s.g.setAttribute('opacity', (op * .35).toFixed(2));
+          s.a.setAttribute('d', d[0]); s.g.setAttribute('d', d[0]); s.h.setAttribute('d', d[1]); s.a.setAttribute('opacity', op.toFixed(2)); s.h.setAttribute('opacity', op.toFixed(2)); s.g.setAttribute('opacity', (op * .35 * (calm ? 1 : Math.min(1, z / .2))).toFixed(2));
           s.f.setAttribute('opacity', (calm ? 0 : Math.max(0, .55 * (1 - z * 3.5))).toFixed(2));
           if (z >= 1) { s.a.remove(); s.g.remove(); s.h.remove(); s.f.remove(); s.done = true; }
         });
@@ -234,8 +320,9 @@
     },
     unlight: function (svg) { Array.prototype.forEach.call(svg.querySelectorAll('.sp.lit'), function (g) { g.classList.remove('lit'); }); },
     // The escape: the hero leaves the board (Chester flies off, Taco hops away) with a sparkle trail.
-    escape: function (svg, xy, theme) {
+    escape: function (svg, xy, theme, home, inside) {
       if (still()) return wait(200);
+      if (home) return goHome(svg, xy, theme, home, inside);
       var flier = theme.hero !== 'taco';
       var l = layer(svg);
       l.insertAdjacentHTML('beforeend', '<g class="fx-exit" transform="translate(' + xy.x + ',' + xy.y + ')"><circle class="fx-gate" r="40"/><circle class="fx-gate g2" r="40"/></g>');
@@ -712,5 +799,5 @@
     return out;
   }
 
-  root.CGFx = { nightAt: nightAt, STUCK_SPOTS: Object.keys(STUCK).concat('mud'), rxIcon: rxIcon, rxLabel: rxLabel, rxOrder: rxOrder, rxCounts: rxCounts, Camera: Camera, fx: fx, grade: grade, badgeList: badgeList, BADGES: BADGES, BADGE_BY: BADGE_BY, badgesFor: badgesFor, flair: flair, rivals: rivals, shareCard: shareCard, eggLine: eggLine, eggLines: eggLines, eggContext: eggContext, DIZZY: DIZZY, LEGEND: LEGEND, still: still };
+  root.CGFx = { nightAt: nightAt, moonPhase: moonPhase, STUCK_SPOTS: Object.keys(STUCK).concat('mud'), rxIcon: rxIcon, rxLabel: rxLabel, rxOrder: rxOrder, rxCounts: rxCounts, Camera: Camera, fx: fx, grade: grade, badgeList: badgeList, BADGES: BADGES, BADGE_BY: BADGE_BY, badgesFor: badgesFor, flair: flair, rivals: rivals, shareCard: shareCard, eggLine: eggLine, eggLines: eggLines, eggContext: eggContext, DIZZY: DIZZY, LEGEND: LEGEND, still: still };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

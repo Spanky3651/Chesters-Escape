@@ -413,12 +413,13 @@
       var afx = !board.background && ART_FX[theme.id];   // a theme whose own art moves
       o += '<image' + (board.background || afx ? ' id="bgArt"' : '') + ' href="' + esc(art) + '" x="0" y="0" width="1000" height="1000" preserveAspectRatio="xMidYMid slice"/>';
       if (afx && afx.sky && !still) o += '<mask id="skyMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000"><image href="' + esc(afx.sky.mask) + '" width="1000" height="1000"/></mask>' +
-        '<g mask="url(#skyMask)" aria-hidden="true"><rect class="sky-night" width="1000" height="1000" fill="#040824" opacity="0"/></g>' +
+        '<g mask="url(#skyMask)" aria-hidden="true"><rect class="sky-night" width="1000" height="1000" fill="#040824" opacity="0"/></g>' + moonSvg(afx.moon) +
         '<g class="sky-fx" mask="url(#skyMask)" data-spots="' + esc(JSON.stringify(afx.sky.spots)) + '" data-from="' + afx.sky.from + '" aria-hidden="true"></g>';
       // Pieces of the art on their own layers (branches, lanterns). The art has nothing behind them, so they are drawn even when still.
       if (!board.background) (theme.artLayers || []).forEach(function (l, i) {
-        o += '<image' + (still ? '' : ' class="art-layer art-' + l.move + '" style="transform-origin:' + l.at[0] + 'px ' + l.at[1] + 'px;animation-duration:' + fxTime(i + 1, 5.5, 8.5) + 's;animation-delay:-' + fxTime(i + 5, 0, 8) + 's"') +
-          ' href="' + esc(l.src) + '" x="' + l.x + '" y="' + l.y + '" width="' + l.w + '" height="' + l.h + '"/>';
+        var flies = l.move === 'float' && !still;   // the dragon: its group carries it across the sky now and then (fx.dragon)
+        o += (flies ? '<g class="art-flies">' : '') + '<image' + (still ? '' : ' class="art-layer art-' + l.move + '" style="transform-origin:' + l.at[0] + 'px ' + l.at[1] + 'px;animation-duration:' + fxTime(i + 1, 5.5, 8.5) + 's;animation-delay:-' + fxTime(i + 5, 0, 8) + 's"') +
+          ' href="' + esc(l.src) + '" x="' + l.x + '" y="' + l.y + '" width="' + l.w + '" height="' + l.h + '"/>' + (flies ? '</g>' : '');
       });
       var hh = !board.background && theme.artHero;
       if (hh) {
@@ -508,13 +509,13 @@
       '<ellipse class="fog2" cx="720" cy="360" rx="380" ry="80" fill="url(#gFog)"/>' +
       '<ellipse class="fog3" cx="520" cy="880" rx="460" ry="70" fill="url(#gFog)"/></g>';
   }
-  function particles(theme) {
+  function particles(theme, many) {
     var L = look(theme), g = rnd(L.pseed), o = '<g class="atmo parts" aria-hidden="true">';
     if (L.parts === 'none') return '';
     if (L.parts === 'leaves' || L.parts === 'petals' || L.parts === 'hearts' || L.parts === 'confetti') {
       // Falling leaves, blossom petals, hearts or confetti: same drift, different shape.
-      var cols = L.partColors || ['#b23a1c', '#d9661f', '#e0a31f', '#8a4a1a'], many = L.parts === 'confetti' ? 26 : 16;
-      for (var j = 0; j < many; j++) {
+      var cols = L.partColors || ['#b23a1c', '#d9661f', '#e0a31f', '#8a4a1a'], n = many || (L.parts === 'confetti' ? 26 : 16);
+      for (var j = 0; j < n; j++) {
         var lx = (g() * 1000).toFixed(0), ld = (12 + g() * 10).toFixed(1), ldl = (-g() * 22).toFixed(1), lsw = (g() * 60 - 30).toFixed(0), lsc = (.8 + g() * .4).toFixed(2), col = cols[j % cols.length];
         var shape = L.parts === 'hearts' ? heartShape(col) : L.parts === 'confetti' ? '<rect x="-3" y="-5" width="6" height="10" rx="1" fill="' + col + '"/>' : L.parts === 'petals' ? '<ellipse rx="4.5" ry="7" fill="' + col + '" stroke="#e75480" stroke-opacity=".35" stroke-width=".8"/>' : leafShape(col);
         o += '<g transform="translate(' + lx + ',-16) scale(' + lsc + ')" opacity=".9"><g class="leaf" style="animation-duration:' + ld + 's;animation-delay:' + ldl + 's;--sway:' + lsw + 'px">' + shape + '</g></g>';
@@ -653,9 +654,9 @@
       var to = board.spaces[sp.to], good = sp.kind === 'swim';
       var col = good ? L.good : L.warpBad;
       var own = !board.background && !board.custom && theme.paths && theme.paths[id + '>' + sp.to];   // a theme's own path for a shortcut it moved
-      if (own && Math.abs(sp.x - own[0]) < 40 && Math.abs(sp.y - own[1]) < 40) { o += '<path d="M' + own[0] + ',' + own[1] + ' Q' + own[2] + ',' + own[3] + ' ' + own[4] + ',' + own[5] + '" fill="none" stroke="' + col + '" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" opacity=".95" marker-end="url(#mArrow' + (good ? 'G' : 'R') + ')"/>'; return; }
+      if (own && Math.abs(sp.x - own[0]) < 40 && Math.abs(sp.y - own[1]) < 40) { o += '<path data-warp="' + esc(id) + '" d="M' + own[0] + ',' + own[1] + ' Q' + own[2] + ',' + own[3] + ' ' + own[4] + ',' + own[5] + '" fill="none" stroke="' + col + '" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" opacity=".95" marker-end="url(#mArrow' + (good ? 'G' : 'R') + ')"/>'; return; }
       var mx = (sp.x + to.x) / 2 + (good ? 60 : -50), my = (sp.y + to.y) / 2 + (good ? 60 : -40);
-      o += '<path d="M' + sp.x + ',' + sp.y + ' Q' + mx + ',' + my + ' ' + to.x + ',' + to.y + '" fill="none" stroke="' + col + '" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" opacity=".95" marker-end="url(#mArrow' + (good ? 'G' : 'R') + ')"/>';
+      o += '<path data-warp="' + esc(id) + '" d="M' + sp.x + ',' + sp.y + ' Q' + mx + ',' + my + ' ' + to.x + ',' + to.y + '" fill="none" stroke="' + col + '" stroke-width="5" stroke-dasharray="2 12" stroke-linecap="round" opacity=".95" marker-end="url(#mArrow' + (good ? 'G' : 'R') + ')"/>';
     });
     return o;
   }
@@ -706,6 +707,9 @@
   // The same kind of life for a theme's own art, by theme id. stars twinkle, petals blow off the blossom trees,
   // rings spread from a rock in the water, and sky is where Taco's fireworks go off: the mask is the open sky, so they
   // rise from behind the hills and stay behind the title. The same sky is dark at night in the player's own time (fx.night). spots are [x, y] bursts, from is the height they start at.
+  // land is the ground's own mask for the night (the palace, the lantern and the flowers stay brighter), moon is [x, y, size],
+  // palace is the door Taco goes in when he finishes, boat gives the shortcuts a boat, fireflies and floats (paper
+  // lanterns on the water: x, y and how far they drift) come out after dark.
   var ART_FX = {
     'taco-newyear': {
       lanterns: [[52.6, 100.5, 64], [932, 102, 68]],
@@ -713,24 +717,41 @@
       windows: [[17, 694, 17], [37, 697, 22], [61, 697, 22], [83, 694, 17]],
       stars: [[270, 42, 13], [527, 33, 14], [659, 173, 12], [775, 161, 12], [853, 183, 18], [356, 11, 8], [699, 86, 9], [676, 128, 8], [741, 99, 8]],
       glints: [[689, 832], [688, 868], [785, 878], [702, 918], [840, 905], [742, 948], [650, 838]],
-      rings: [[700, 962, 34], [716, 845, 20]],
+      rings: [[722, 966, 30], [716, 845, 20]],
       petals: [[60, 640], [98, 705], [228, 712], [262, 726], [86, 822], [190, 818], [905, 690], [960, 655]],
       river: { mask: 'img/boards/taco-newyear-river.png?v=20261222', box: [470, 800, 460, 200], path: 'M520 822 C600 822 660 826 706 842 S742 880 800 890 S790 940 730 962 S700 990 760 1012' },
+      flow: true, own: true, land: 'img/boards/taco-newyear-land.png?v=20261224', moon: [782, 292, 27], palace: [50, 690], boat: true,
+      fireflies: [[300, 792], [372, 930], [430, 806], [262, 968], [452, 950], [545, 836], [330, 938], [600, 930]],
+      floats: [[584, 822, 122, 24], [600, 830, 104, 20], [716, 934, 92, 46]],
       sky: { mask: 'img/boards/taco-newyear-sky.png?v=20261222', from: 800, spots: [[440, 430], [600, 330], [800, 270], [250, 335], [790, 520], [460, 640], [600, 520], [330, 470], [430, 300], [790, 400]] }
     }
   };
+  // The moon over a night sky, at [x, y, r]. fx.night draws tonight's real phase in it.
+  function moonSvg(m) {
+    if (!m) return '';
+    return '<g class="moon" data-r="' + m[2] + '" transform="translate(' + m[0] + ',' + m[1] + ')" opacity="0" aria-hidden="true"><defs><radialGradient id="moonGlow"><stop offset="0" stop-color="#fff1c4" stop-opacity=".5"/><stop offset="1" stop-color="#ffe9b0" stop-opacity="0"/></radialGradient>' +
+      '<clipPath id="moonLit"><path d=""/></clipPath></defs><circle class="moon-glow" r="' + m[2] * 2.6 + '" fill="url(#moonGlow)"/><circle r="' + m[2] + '" fill="#1b2550"/>' +
+      '<g clip-path="url(#moonLit)"><circle r="' + m[2] + '" fill="#fff4d2"/><g fill="#e8d6a4" opacity=".75"><circle cx="-8" cy="-7" r="6"/><circle cx="7" cy="4" r="7.5"/><circle cx="-6" cy="11" r="4"/><circle cx="11" cy="-12" r="3.4"/></g></g></g>';
+  }
   function boardFx(b, title) { return BOARD_FX[String(title || b.title || '').toLowerCase().replace(/[^a-z]/g, '')] || null; }
   function logoSnow(b, title) { var f = boardFx(b, title); return b.logoSnow || (f && f.logo) || null; }
   // Durations and delays vary per light so nothing pulses in step.
   function fxTime(i, lo, hi) { var v = Math.abs(Math.sin(i * 12.9898 + lo * 78.233) * 43758.5453) % 1; return (lo + v * (hi - lo)).toFixed(2); }
   function boardFxSvg(F) {
-    var o = '<g class="bfx" aria-hidden="true"><defs>' +
+    var o = '<g class="bfx' + (F.own ? ' own' : '') + '" aria-hidden="true"><defs>' +
       '<radialGradient id="bfxGlow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset=".35" stop-color="#ff9a3c" stop-opacity=".45"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient>' +
       '<radialGradient id="bfxGlow2"><stop offset="0" stop-color="#ffe2a0" stop-opacity=".8"/><stop offset="1" stop-color="#ffb04a" stop-opacity="0"/></radialGradient>' +
       '<filter id="bfxSmoke" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3.5"/></filter>' +
       '<filter id="bfxBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>';
     var R = F.river, i;
-    if (R) {
+    if (R && F.flow) {
+      // Two still ripples that fade into each other: the same water without redrawing it every frame.
+      [4, 9].forEach(function (seed, k) {
+        o += '<filter id="bfxWater' + k + '" filterUnits="userSpaceOnUse" x="' + R.box[0] + '" y="' + R.box[1] + '" width="' + R.box[2] + '" height="' + R.box[3] + '"><feTurbulence type="fractalNoise" baseFrequency="0.010 0.032" numOctaves="2" seed="' + seed + '" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>';
+      });
+      o += '<mask id="bfxRiver" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000"><image href="' + esc(R.mask) + '" width="1000" height="1000"/></mask>' +
+        '<radialGradient id="bfxDrift"><stop offset="0" stop-color="#e9f6ff" stop-opacity=".3"/><stop offset="1" stop-color="#e9f6ff" stop-opacity="0"/></radialGradient>';
+    } else if (R) {
       o += '<filter id="bfxWater" filterUnits="userSpaceOnUse" x="' + R.box[0] + '" y="' + R.box[1] + '" width="' + R.box[2] + '" height="' + R.box[3] + '">' +
         '<feTurbulence type="fractalNoise" baseFrequency="0.010 0.032" numOctaves="2" seed="4" result="n"><animate attributeName="baseFrequency" dur="16s" values="0.010 0.032;0.013 0.026;0.009 0.036;0.010 0.032" repeatCount="indefinite"/></feTurbulence>' +
         '<feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>' +
@@ -738,11 +759,16 @@
         '<path id="bfxFlow" d="' + R.path + '"/>';
     }
     o += '</defs>';
-    if (R) {
+    if (R && F.flow) {
+      o += '<g class="bfx-water"><g mask="url(#bfxRiver)"><use href="#bgArt" filter="url(#bfxWater0)"/></g><g class="bfx-ripple"><g mask="url(#bfxRiver)"><use href="#bgArt" filter="url(#bfxWater1)"/></g></g>';
+      for (i = 0; i < 4; i++) o += '<ellipse class="bfx-drift" rx="44" ry="11" fill="url(#bfxDrift)" style="animation-delay:-' + (i * 3.75) + 's"/>';
+      o += '</g>';
+    } else if (R) {
       o += '<g class="bfx-water" mask="url(#bfxRiver)"><use href="#bgArt" filter="url(#bfxWater)"/>';
       for (i = 0; i < 4; i++) o += '<ellipse rx="34" ry="7" fill="#e9f6ff" opacity=".22" filter="url(#bfxBlur)"><animateMotion dur="15s" begin="-' + (i * 3.75) + 's" repeatCount="indefinite" rotate="auto"><mpath href="#bfxFlow"/></animateMotion></ellipse>';
       o += '</g>';
     }
+    if (F.land) o += '<mask id="landMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000"><image href="' + esc(F.land) + '" width="1000" height="1000"/></mask><g mask="url(#landMask)"><rect class="land-night" y="540" width="1000" height="460" fill="#040824" opacity="0"/></g>';
     var glow = function (list, cls, grad, lo, hi) {
       return (list || []).map(function (l, j) { return '<circle class="' + cls + '" cx="' + l[0] + '" cy="' + l[1] + '" r="' + l[2] + '" fill="url(#' + grad + ')" style="animation-duration:' + fxTime(j, lo, hi) + 's;animation-delay:-' + fxTime(j + 7, 0, 4) + 's;transform-origin:' + l[0] + 'px ' + l[1] + 'px"/>'; }).join('');
     };
@@ -755,11 +781,20 @@
     });
     if (F.stars) o += '<defs><radialGradient id="bfxStar"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".25" stop-color="#dbe8ff" stop-opacity=".45"/><stop offset="1" stop-color="#9fc0ff" stop-opacity="0"/></radialGradient></defs>' + glow(F.stars, 'bfx-star', 'bfxStar', 2.4, 5.5);
     (F.rings || []).forEach(function (g, j) {
-      for (var k = 0; k < 2; k++) o += '<ellipse class="bfx-ring" cx="' + g[0] + '" cy="' + g[1] + '" rx="' + g[2] + '" ry="' + (g[2] * .28).toFixed(1) + '" fill="none" stroke="#cfe6ff" stroke-width="1.6" mask="url(#bfxRiver)" style="animation-delay:-' + (j * 1.3 + k * 2.6).toFixed(1) + 's;transform-origin:' + g[0] + 'px ' + g[1] + 'px"/>';
+      for (var k = 0; k < 2; k++) o += '<ellipse class="bfx-ring" cx="' + g[0] + '" cy="' + g[1] + '" rx="' + g[2] + '" ry="' + (g[2] * .28).toFixed(1) + '" fill="none" stroke="#cfe6ff" stroke-width="1.6" style="animation-delay:-' + (j * 1.3 + k * 2.6).toFixed(1) + 's;transform-origin:' + g[0] + 'px ' + g[1] + 'px"/>';
     });
     (F.petals || []).forEach(function (g, j) {
       for (var k = 0; k < (j & 1 ? 1 : 2); k++) o += '<g transform="translate(' + (g[0] + k * 14) + ',' + (g[1] - k * 9) + ')"><ellipse class="bfx-petal" rx="3" ry="4.6" fill="' + (j + k & 1 ? '#ffc0d5' : '#ff8fb8') + '" style="animation-duration:' + fxTime(j * 2 + k, 7, 12) + 's;animation-delay:-' + fxTime(j * 2 + k + 9, 0, 12) + 's"/></g>';
     });
+    if (F.fireflies || F.floats) {
+      o += '<defs><radialGradient id="bfxFly"><stop offset="0" stop-color="#fffbd0"/><stop offset=".3" stop-color="#ffe46b" stop-opacity=".7"/><stop offset="1" stop-color="#ffd23c" stop-opacity="0"/></radialGradient>' +
+        '<radialGradient id="bfxFloat"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset=".4" stop-color="#ff9a3c" stop-opacity=".5"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient></defs><g class="after-dark" opacity="0">';
+      (F.floats || []).forEach(function (p, j) {
+        o += '<g transform="translate(' + p[0] + ',' + p[1] + ')"><g class="bfx-float" style="--dx:' + p[2] + 'px;--dy:' + p[3] + 'px;animation-delay:-' + (j * 11.5) + 's"><circle r="30" fill="url(#bfxFloat)"/><g transform="scale(1.35)"><path d="M-8 1h16l-3 5h-10z" fill="#8e1f24"/><path d="M-6 1q-2-11 6-12q8 1 6 12z" fill="#ffc56b"/><path d="M-2.4 1q-1-7 2.4-8q3.4 1 2.4 8z" fill="#fff3c4"/></g></g></g>';
+      });
+      (F.fireflies || []).forEach(function (p, j) { o += '<g transform="translate(' + p[0] + ',' + p[1] + ')"><circle class="bfx-fly" r="8" fill="url(#bfxFly)" style="animation-duration:' + fxTime(j, 6, 10) + 's;animation-delay:-' + fxTime(j + 4, 0, 10) + 's"/></g>'; });
+      o += '</g>';
+    }
     // Snow off the branches and the ice hole's bubbles are dropped in here by app.js now and then.
     o += '<g class="bfx-drops" data-branches="' + esc(JSON.stringify(F.branches || [])) + '" data-hole="' + esc(JSON.stringify(F.hole || null)) + '"></g>';
     return o + '</g>';
@@ -782,6 +817,8 @@
     o += '<g class="bg">' + background(b, theme, opts.still) + '</g>';
     var bf = !opts.still && (b.background ? boardFx(b, opts.title) : ART_FX[theme.id]);
     if (bf) o += boardFxSvg(bf);
+    var under = !opts.still && !b.background && ART_FX[theme.id];   // moving art of its own: petals fall behind the spaces, so they never cover a map code
+    if (under) o += particles(theme, 8);
     var ls = b.background && !opts.still && logoSnow(b, opts.title);
     if (ls) o += logoSnowSvg(ls);
     // Theme art (the taco boards) already has its own title and scenery.
@@ -796,7 +833,7 @@
     Object.keys(b.spaces).forEach(function (id) { o += spaceSvg(b.spaces[id], theme, so); });
     o += '</g>';
     o += '<g class="hl"></g><g class="tokens"></g>';
-    if (!opts.still) o += particles(theme);
+    if (!opts.still && !under) o += particles(theme);
     o += '</svg>';
     return o;
   }
@@ -922,7 +959,7 @@
   function trunc(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s; }
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
 
-  root.CGRender = { mark: mark,
+  root.CGRender = { mark: mark, artFx: function (theme) { return theme && ART_FX[theme.id] || null; },
     board: board, placeTokens: placeTokens, layoutTokens: layoutTokens, tokenXY: tokenXY,
     playerColor: playerColor, initials: initials, pic: pic, chester: chester, taco: taco, hero: hero, dieIcon: function () { return DIE_ICON; }, setFavicon: setFavicon, cardArt: cardArt, isImg: isImg, faviconSvg: faviconSvg, hatFor: hatFor, label: label, esc: esc
   };

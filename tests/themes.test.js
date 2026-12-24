@@ -206,7 +206,7 @@ for (const [id, t] of Object.entries(C.themes)) {
 const artFx = render.slice(render.indexOf('var ART_FX = {'), render.indexOf('function boardFx('));
 need(artFx.length > 20, 'render.js', 'ART_FX not found: update this check');
 for (const m of artFx.matchAll(/\n    '([\w-]+)': \{/g)) need(C.themes[m[1]] && C.themes[m[1]].art, m[1], 'ART_FX is for a theme that is gone or has no art of its own');
-for (const m of artFx.matchAll(/mask: '([^']+)'/g)) { need(imgSize(m[1]), 'render.js', 'ART_FX mask ' + m[1] + ' is missing'); need(/\?v=\w+/.test(m[1]), 'render.js', 'ART_FX mask ' + m[1] + ' needs a ?v= stamp'); }
+for (const m of artFx.matchAll(/(?:mask|land): '([^']+)'/g)) { need(imgSize(m[1]), 'render.js', 'ART_FX mask ' + m[1] + ' is missing'); need(/\?v=\w+/.test(m[1]), 'render.js', 'ART_FX mask ' + m[1] + ' needs a ?v= stamp'); }
 need(fxCss.includes('.board-svg .art-layer { animation: none; }'), 'fx.css', 'art layers must stop for reduced motion');
 // The no-picture list only holds themes that still need a picture.
 for (const id of NO_PICTURE_YET) {

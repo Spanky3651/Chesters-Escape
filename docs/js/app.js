@@ -1366,13 +1366,15 @@
         var last = E.exitIndex(s, p);
         if (e.t === 'roll') { cap(name + (e.bonus ? 'took a bonus roll: ' : 'rolled a ') + '<b>' + e.n + '</b>'); return wait(350).then(function () { return walkTo(e.pid, e.from, Math.min(e.from + e.n, last)); }); }
         if (e.t === 'move') { if (x) cap(name + x.html); return walkTo(e.pid, e.from, e.to); }
-        if (e.t === 'warp' && e.to) { if (x) cap(name + x.html); var wi = idx(p, e.to); return wi >= 0 ? hop(e.pid, wi, true) : null; }
+        if (e.t === 'warp' && e.to) { if (x) cap(name + x.html); var wi = idx(p, e.to); if (wi < 0) return null;
+          var end = posXY(p, wi), ride = replayStop ? null : rideTo(e.pid, posXY(p, at[e.pid]), e, end, function () { at[e.pid] = wi; placeTokens(xy()); sfx.land(); }, 1000);
+          return ride || hop(e.pid, wi, true); }
         if (e.t === 'start') { cap(name + 'went back to the start'); return hop(e.pid, -1, true); }
         if (e.t === 'gate-closed') { cap(name + 'found the gate closed for today'); return hop(e.pid, last - 1); }
         if (e.t === 'host-move') { cap(name + 'was moved by the host'); return hop(e.pid, e.to, true); }
         if (e.t === 'host-reset') { cap(name + 'was reset by the host'); return hop(e.pid, -1, true); }
         if (e.t === 'pass') { if (x) { cap(name + x.html); FX.pop(svgEl, posXY(p, at[e.pid]), 'Passed!', 'gold'); return wait(900); } }
-        if (e.t === 'escaped') { cap(name + x.html); FX.burst(svgEl, posXY(p, last), '#ffd34d'); return wait(1400); }
+        if (e.t === 'escaped') { cap(name + x.html); FX.burst(svgEl, posXY(p, last), '#ffd34d'); if (ownFx().palace) FX.palace(svgEl, ownFx().palace); return wait(1400); }
         if (e.t === 'card' || e.t === 'skip' || (e.t === 'task' && e.bonus) || e.t === 'land') { if (x) { cap(name + x.html); return wait(900); } }
       });
     });
@@ -1441,6 +1443,15 @@
     });
   }
 
+  // What this board's own art can do (render.js ART_FX). Nothing on a designer board.
+  function ownFx() { return !st().board.background && R.artFx(theme()) || {}; }
+  // Shortcuts on a board with boats: ride the dotted path there. Null when it can't, so the token flies as usual.
+  function rideTo(pid, from, e, to, land, ms) {
+    var sp = st().board.spaces[e.space], tok = tokEl(pid);
+    if (!ownFx().boat || !sp || !tok || tok.classList.contains('piled')) return null;
+    return FX.ride(svgEl, from, to, { id: e.space, tok: tok, boat: sp.kind === 'swim', ms: ms, step: camTo, skip: function () { return skipAnim || replaying && replayStop; }, land: land });
+  }
+
   // Each kind of space lands its own way: boosts leave a trail, setbacks shake the token,
   // the river splashes, a map space flips its song up, and escaping sends the hero off the board.
   function playEvents(p, events, startPos) {
@@ -1461,8 +1472,12 @@
           case 'warp': {
             var idx = E.routeOf(st(), p).indexOf(e.to), swim = st().board.spaces[e.space].kind === 'swim', water = (theme().palette.water || '#5ab0ff');
             (swim ? sfx.good : sfx.bad)();
-            if (!swim) FX.swirl(svgEl, here(), '#c58bff');
-            return wait(swim ? 200 : 600).then(function () { return hopTo(p.id, p, idx, true); }).then(function () { pos = idx; if (swim) { FX.splash(svgEl, here(), water); FX.pop(svgEl, here(), 'Splash!', 'good'); } });
+            if (!swim) FX.swirl(svgEl, here(), ownFx().boat ? '#8fd0ff' : '#c58bff');
+            return wait(swim ? 200 : 600).then(function () {
+              var end = posXY(p, idx);
+              var r = rideTo(p.id, here(), e, end, function () { var o = {}; o[p.id] = end; placeTokens(o); camTo(end); sfx.land(); });
+              return r || hopTo(p.id, p, idx, true);
+            }).then(function () { pos = idx; if (swim) { FX.splash(svgEl, here(), water); FX.pop(svgEl, here(), 'Splash!', 'good'); } });
           }
           case 'task': {
             var key = e.bsr && e.bsr[0]; if (!key) return;
@@ -1483,7 +1498,10 @@
       if (!escaped) return;
       var xy = posXY(p, last);
       sfx.win();
-      return camTo(xy, camZoom() * .8).then(function () { return FX.escape(svgEl, xy, theme()); }).then(function () { camHome(); return showWin(p, escaped.place); });
+      var home = ownFx().palace;   // a palace to go into: its windows light up and fireworks go off before the medal
+      return camTo(xy, camZoom() * .8).then(function () {
+        return FX.escape(svgEl, xy, theme(), home, function () { FX.palace(svgEl, home); skyShow(6, 260, true); });
+      }).then(function () { if (!home || X.still()) return; return wait(700).then(camHome).then(function () { return wait(1500); }); }).then(function () { camHome(); return showWin(p, escaped.place); });
     });
   }
 
@@ -1661,7 +1679,7 @@
       else if (back) { sfx.good(); toast(back.trim(), 'good'); }
     }).catch(function () {});
   }
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') accOnReturn(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { accOnReturn(); if (svgEl) applyNight(); } });
   window.addEventListener('focus', accOnReturn);
   // Map game: paused for leaving the BeatLeader clan, check whether it's back.
   function doBlCheck(btn) {
@@ -2102,11 +2120,12 @@
   }
 
   // ---- day and night: boards with open sky follow the player's own clock (Taco's Lunar New Year) ---------
-  // ?hour=22 shows the board at that hour, to check the look.
+  // ?hour=22 shows the board at that hour and ?moon=0.5 that moon (0 new, 0.5 full), to check the look.
+  var moonTest = (function () { var m = location.search.match(/[?&]moon=(0?\.\d+|[01])/); return m ? Number(m[1]) : null; })();
   var hourTest = (function () { var m = location.search.match(/[?&]hour=(\d+(?:\.\d+)?)/); return m ? Number(m[1]) % 24 : null; })();
   function applyNight() {
     var d = new Date(); if (hourTest != null) d.setHours(Math.floor(hourTest), Math.round(hourTest % 1 * 60));
-    FX.night(svgEl, X.nightAt(d));
+    FX.night(svgEl, X.nightAt(d), moonTest != null ? moonTest : X.moonPhase(d));
   }
 
   // ---- dusk: the board darkens in the last hour of a game day ------------------------------------
@@ -2139,11 +2158,11 @@
     return X.eggLine('hero', t, heroDeck.pop());
   }
   // Fireworks over boards whose art has open sky (Taco's Lunar New Year). False when the board has none or a show is already on.
-  function skyShow(n, gap) {
+  function skyShow(n, gap, quiet) {   // quiet: a finish, not the easter egg
     var sky = svgEl && FX.fireworks(svgEl, n, { gap: gap,
       onUp: function () { blip(260, .5, 'sine', .025, 900); },
       onPop: function () { blip(130, .3, 'triangle', .07, 45); blip(1500 + Math.random() * 900, .12, 'square', .012, 500); } });
-    if (sky) track('egg-fireworks');
+    if (sky && !quiet) track('egg-fireworks');
     return sky;
   }
   function eggAnim(el, cls, ms) { ['egg-go', 'egg-spin', 'egg-hide'].forEach(function (c) { el.classList.remove(c); }); void el.getBBox(); el.classList.add(cls); setTimeout(function () { el.classList.remove(cls); }, ms); }
@@ -2210,6 +2229,13 @@
       }
       setTimeout(branch, 3500 + Math.random() * 3000);
     })();
+    // The dragon crosses the sky a little after the page opens, then every few minutes.
+    (function dragon(ms) {
+      setTimeout(function () {
+        if (drops() && !animating && !replaying) FX.dragon(svgEl);
+        dragon(150000 + Math.random() * 120000);
+      }, ms);
+    })(20000 + Math.random() * 15000);
     (function bubbles() {
       setTimeout(function () {
         var g = drops(), hole = g && JSON.parse(g.getAttribute('data-hole') || 'null');
@@ -2536,7 +2562,7 @@
   function howTile(sp) {
     if (!svgEl) return '<span class="hw-tile"></span>';
     var c = svgEl.cloneNode(true);
-    ['.tokens', '.hl', '.fxl', '.atmo', '.prev', '.bfx', '.sky-fx', '.sky-night'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
+    ['.tokens', '.hl', '.fxl', '.atmo', '.prev', '.bfx', '.sky-fx', '.sky-night', '.moon'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
     Array.prototype.forEach.call(c.querySelectorAll('.sp'), function (n) { n.classList.remove('sel', 'lit', 'mine'); n.setAttribute('tabindex', '-1'); n.removeAttribute('role'); });
     c.setAttribute('viewBox', (sp.x - 37) + ' ' + (sp.y - 37) + ' 74 74');
     c.setAttribute('class', 'hw-tile'); c.setAttribute('aria-hidden', 'true'); c.removeAttribute('role'); c.removeAttribute('aria-label');
