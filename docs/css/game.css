@@ -824,8 +824,9 @@ body.gated .foot { border-top: 0; margin-top: 0; }
   .mb-txt span { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mbar .btn { min-height: 44px; }
   .toast { bottom: 98px; }
-  .stage-die { width: 150px; height: 140px; }
-  .burst { font-size: 120px; --lift: -130px; --lift-hi: -140px; }
+  /* sized to the board, so the number stays on it: the die sits a little low and the number over it */
+  .stage-die { width: min(150px, 36vw); height: min(140px, 33.6vw); translate: 0 min(32px, 8vw); }
+  .burst { font-size: min(104px, 25vw); --lift: max(-108px, -26vw); --lift-hi: max(-108px, -26vw); }
 }
 
 /* ---- clan games ---- */
