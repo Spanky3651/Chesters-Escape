@@ -3120,10 +3120,11 @@
       '<div class="row"><button type="button" class="btn small" data-h="setreveal">Save reveal time</button>' + (until ? '<button type="button" class="btn small ghost" data-h="clearreveal">Clear reveal time</button>' : '') + '<button type="button" class="btn small ghost" data-h="revealnow">Reveal now</button></div></section>';
   }
   function startSection(s) {
-    var open = E.signupsOpen(s), n = s.order.length;
+    var open = E.signupsOpen(s), n = s.order.length, clear = '<div class="row"><button type="button" class="btn small danger" data-h="clearplayers">Clear all sign-ups</button></div>';
     if (E.isHidden(s)) return '<section class="hsec"><h3>Before the start</h3><p>' + (s.startsAt ? 'The first roll unlocks <b>' + esc(startWhen(s.startsAt)) + '</b>.' : 'No start time is set yet.') + ' Sign-ups open when the board is revealed.</p>' +
       '<label class="start-field"><span>Start time</span><input type="datetime-local" id="startEdit" value="' + (s.startsAt ? toLocalInput(s.startsAt) : '') + '"></label>' +
-      '<div class="row"><button type="button" class="btn small" data-h="reschedule">Save start time</button>' + (s.startsAt ? '<button type="button" class="btn small ghost" data-h="clearstart">Cancel the countdown</button>' : '') + '</div></section>';
+      '<div class="row"><button type="button" class="btn small" data-h="reschedule">Save start time</button>' + (s.startsAt ? '<button type="button" class="btn small ghost" data-h="clearstart">Cancel the countdown</button>' : '') + '</div>' +
+      (n ? '<h4 class="hsub">Sign-ups</h4><p>' + n + (n === 1 ? ' person is' : ' people are') + ' already in, carried over or signed up before the board was hidden. Clear them to start with an empty list.</p>' + clear : '') + '</section>';
     return '<section class="hsec"><h3>Before the start</h3><p>' + (s.startsAt ? 'The first roll unlocks <b>' + esc(startWhen(s.startsAt)) + '</b>, in <span data-countdown="' + s.startsAt + '">' + fmtLeft(s.startsAt - Date.now()) + '</span>.' : 'No start time is set yet.') +
       (open ? ' Until then people can join and pick a route, but nobody rolls.' : ' Sign-ups are closed until then.') + '</p>' +
       '<label class="start-field"><span>Start time</span><input type="datetime-local" id="startEdit" value="' + (s.startsAt ? toLocalInput(s.startsAt) : '') + '"></label>' +
@@ -3133,7 +3134,7 @@
       '<label class="check"><input type="radio" name="sumode" value="open"' + (open ? ' checked' : '') + '> <span>Open. People can join and pick a route now.</span></label>' +
       '<label class="check"><input type="radio" name="sumode" value="closed"' + (open ? '' : ' checked') + '> <span>Closed until the game starts. Joining opens by itself at the start.</span></label>' +
       '<p style="margin-top:10px">' + (n ? n + (n === 1 ? ' person has' : ' people have') + ' signed up.' : 'Nobody has signed up yet.') + '</p>' +
-      (n ? '<div class="row"><button type="button" class="btn small danger" data-h="clearplayers">Clear all sign-ups</button></div>' : '') + '</section>';
+      (n ? clear : '') + '</section>';
   }
   // Host tools in four tabs: what needs you today, the players, the game setup, and alerts.
   // Each tab only shows what makes sense for where the game is: sign-ups, running, or over.
