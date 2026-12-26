@@ -492,7 +492,7 @@ export class Game extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.state = (await ctx.storage.get('state')) || null;
       // A game already running picks up new built-in bonus maps.
-      if (this.state && !this.state.board.mapSet) E.upgradeBonus(this.state.board, C.boards['chester-escape']().bonusMaps);
+      if (this.state && !this.state.board.mapSet && !this.state.board.own) E.upgradeBonus(this.state.board, C.boards['chester-escape']().bonusMaps);
       this.meta = (await ctx.storage.get('meta')) || {};
       this.visits = (await ctx.storage.get('visits')) || [];
       this.undoList = (await ctx.storage.get('undoList')) || [];
@@ -533,6 +533,7 @@ export class Game extends DurableObject {
   // board and every open map move to the new list once (see E.swapMaps), and clears stay.
   syncMaps() {
     const s = this.state;
+    if (C.fitBoard(s, mapSetFor(this.clan(), s && s.themeId))) { s.seq++; this.dirty = true; return true; }   // a theme with its own AccSaber board
     if (!s || s.board.custom || s.board.id !== 'chester-escape') return false;
     const want = mapSetFor(this.clan(), s.themeId);
     // Same set but its songs changed since this game was made: pick up the new songs too.
@@ -1370,6 +1371,7 @@ export class Game extends DurableObject {
           if (a.patch && 'accsaber' in a.patch) {
             if (s.settings.accsaber) Object.assign(s.settings, { timeZone: 'UTC', cutoffHour: 4, cutoffMinute: 0 });
             else Object.assign(s.settings, { timeZone: E.DEFAULTS.timeZone, cutoffHour: E.DEFAULTS.cutoffHour, cutoffMinute: E.DEFAULTS.cutoffMinute });
+            this.syncMaps();   // a theme with its own AccSaber board comes and goes with the mode
             await this.accVet();   // switching AccSaber mode changes the join checks: whoever hasn't passed this game's gets them now
           }
           this.meta.nextCutoff = E.nextCutoff(s.settings); result = s.settings; break;
@@ -1389,7 +1391,7 @@ export class Game extends DurableObject {
           if (s.status === 'signup' && !a.signup) return { error: 'This game is still in sign-ups.' };
           delete this.meta.accDown;   // a new game's "AccSaber isn't answering" starts from its own first read
           const themeId = C.themes[a.theme] ? a.theme : s.themeId;
-          const board = a.board ? { ...a.board, custom: true } : C.boardFor(mapSetFor(this.clan(), themeId), themeId);
+          const board = a.board ? { ...a.board, custom: true } : C.boardFor(mapSetFor(this.clan(), themeId), themeId, s.settings.accsaber);
           const probs = E.checkBoard(board);
           if (probs.length) return { error: probs[0] };
           const keep = s.order.map((id) => s.players[id]);
@@ -1411,7 +1413,7 @@ export class Game extends DurableObject {
           if (s.status === 'running') return { error: 'This game is still running. End it first, then clear it.' };
           delete this.meta.accDown;
           const themeId = C.themes[a.theme] ? a.theme : s.themeId;
-          const board = C.boardFor(mapSetFor(this.clan(), themeId), themeId);
+          const board = C.boardFor(mapSetFor(this.clan(), themeId), themeId, s.settings.accsaber);
           const startsAt = Number(a.startsAt) > Date.now() + 60000 ? Number(a.startsAt) : null;
           const endsAt = Number(a.endsAt) > (startsAt || Date.now()) + 3600000 ? Number(a.endsAt) : null;
           this.state = E.createGame({ board, cards: C.cardsFor(themeId), themeId, title: C.gameTitle(themeId, board), settings: s.settings, rng, status: 'signup', startsAt, endsAt });

@@ -37,7 +37,7 @@
     try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (saved && saved.state && saved.state.v === E.VERSION) {
       this.state = saved.state; this.me = saved.me;
-      if (!this.state.board.mapSet) E.upgradeBonus(this.state.board, C.boards['chester-escape']().bonusMaps);
+      if (!this.state.board.mapSet && !this.state.board.own) E.upgradeBonus(this.state.board, C.boards['chester-escape']().bonusMaps);
     }
     else this.fresh('cemetery', null, true);
     try { this.hall = JSON.parse(localStorage.getItem(KEY + '.hall') || 'null'); } catch (e) { this.hall = null; }
@@ -245,9 +245,10 @@
         case 'clearPlayers': if (!E.clearPlayers(s)) return Promise.reject(new Error('You can only clear sign-ups before the game starts.')); self.me = null; return Promise.resolve(done({}));
         case 'signups': if (s.status !== 'signup') return Promise.reject(new Error('The game has already started.')); if (a.closed) s.signupsClosed = true; else delete s.signupsClosed; s.seq++; return Promise.resolve(done({}));
         case 'clearRoute': { var q = s.players[a.pid]; q.route = null; q.pos = -1; q.tasks = []; return Promise.resolve(done({})); }
-        case 'settings': Object.assign(s.settings, a.patch || {}); return Promise.resolve(done(s.settings));
+        case 'settings': Object.assign(s.settings, a.patch || {}); C.fitBoard(s, (C.themes[s.themeId] || {}).mapSet); return Promise.resolve(done(s.settings));
         case 'theme':
           s.themeId = a.theme; s.title = C.gameTitle(a.theme, s.board);
+          C.fitBoard(s, (C.themes[a.theme] || {}).mapSet);
           if (s.status === 'signup') C.themeSpaces(s.board, a.theme);   // like the game server: only before the first roll
           var words = C.cardsFor(a.theme), byId = {}; words.forEach(function (c) { byId[c.id] = c; });
           // A theme with its own deck brings its cards before the game starts; once it's running, cards keep their effects and only take the new words.
@@ -275,7 +276,8 @@
         case 'clearGame': {
           if (s.status === 'running') return Promise.reject(new Error('This game is still running. End it first, then clear it.'));
           var cs = a.startsAt > Date.now() + 60000 ? a.startsAt : null, ct = a.theme || s.themeId;
-          var ns = E.createGame({ board: C.boardFor((C.themes[ct] || {}).mapSet, ct), cards: C.cardsFor(ct), themeId: ct, title: C.themes[ct].title, settings: s.settings, status: 'signup', startsAt: cs, endsAt: a.endsAt > (cs || Date.now()) + 3600000 ? a.endsAt : null });
+          var cb = C.boardFor((C.themes[ct] || {}).mapSet, ct, s.settings.accsaber);
+          var ns = E.createGame({ board: cb, cards: C.cardsFor(ct), themeId: ct, title: C.gameTitle(ct, cb), settings: s.settings, status: 'signup', startsAt: cs, endsAt: a.endsAt > (cs || Date.now()) + 3600000 ? a.endsAt : null });
           ns.seq = (s.seq || 0) + 1; self.state = ns; self.me = null;
           return Promise.resolve(done({}));
         }

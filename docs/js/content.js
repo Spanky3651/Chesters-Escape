@@ -559,8 +559,42 @@
     t.words = { card: ['SNOW', 'DROP'], start: 'Start', longer: 'Longer route', riskier: 'Riskier route', escaped: 'Made it home!', results: 'Day {n} results', swim: 'Skate!' };
     t.routes = { longer: 'Packed snow trails, the long way around. {n} spaces to the cabin.', riskier: 'Shorter, but the frozen river and the deep drifts are waiting. {n} spaces.' };
     t.deck = SNOWY_DECK;
+    t.accBoard = snowyAccScape;   // her own board, for AccSaber games (boardFor)
     return t;
   })();
+  // LumberJack's board, Chester's Snowy AccScape. Its art draws the spaces. No space has a map, so only AccSaber games
+  // use it; a Snowy map game plays on the built-in board. [x, y] is each space's middle on the art.
+  function snowyAccScape() {
+    var blank = {
+        s1: [176, 750], s2: [112, 687], L7: [715, 212], L8: [716, 270], L10: [715, 386], L11: [716, 507], L12: [718, 564], L13: [657, 563],
+        L14: [599, 564], L15: [540, 564], L16: [539, 501], L18: [539, 383], L19: [539, 321], L20: [539, 259], L21: [542, 199], L22: [478, 201],
+        L24: [354, 200], L25: [292, 198], L26: [292, 259], L28: [294, 380], L29: [354, 379], L30: [416, 380], L31: [418, 440], L32: [418, 503],
+        L33: [357, 501], L34: [296, 503], L35: [236, 502], L37: [174, 562], L38: [175, 627], R4: [900, 446], pulled: [902, 695], R8: [903, 754],
+        R9: [902, 811], R11: [843, 871], R12: [786, 869], R13: [727, 871], safe: [607, 871], R15: [544, 872], R17: [418, 871], R18: [360, 871],
+        R19: [300, 873], R21: [175, 872], R22: [176, 810]
+      }, card = {
+        L9: [717, 327], L17: [538, 440], L23: [417, 200], L27: [294, 320], L36: [175, 503], L39: [178, 688], R3: [901, 387], R5: [899, 509],
+        R10: [901, 871], R16: [482, 871], R20: [239, 873], x1: [717, 446]
+      }, spaces = {
+        s3: { type: 'exit', kind: 'exit', x: 48, y: 687 },
+        R6: { type: 'start', kind: 'evilGhost', x: 902, y: 567 },
+        R7: { type: 'warp', kind: 'swim', to: 'R13', x: 904, y: 633 },
+        R14: { type: 'warp', kind: 'current', to: 'pulled', x: 666, y: 872 }
+      };
+    Object.keys(blank).forEach(function (id) { spaces[id] = { id: id, type: 'blank', x: blank[id][0], y: blank[id][1], msg: 'Roll again after completing at least one daily AccSaber mission tomorrow.' }; });
+    Object.keys(card).forEach(function (id) { spaces[id] = { id: id, type: 'card', x: card[id][0], y: card[id][1] }; });
+    Object.keys(spaces).forEach(function (id) { spaces[id].id = id; });
+    return {
+      id: 'chester-escape', title: "Chester's Snowy AccScape", size: { w: 1000, h: 1000 }, cell: 64, spaces: spaces,
+      routes: {
+        longer: ['L7', 'L8', 'L9', 'L10', 'x1', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 's2', 's3'],
+        riskier: ['R3', 'R4', 'R5', 'R6', 'R7', 'pulled', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14', 'safe', 'R15', 'R16', 'R17', 'R18', 'R19', 'R20', 'R21', 'R22', 's1', 'L39', 's2', 's3']
+      },
+      routeInfo: {'longer': {'name': 'Longer route', 'blurb': 'Safer ground, but 10 spaces more to get home (36 spaces).'}, 'riskier': {'name': 'Riskier route', 'blurb': 'Shorter, but the avalanche and the broken bridge are waiting (26 spaces).'}},
+      starts: {'longer': {'x': 776, 'y': 213, 'dir': 'left'}, 'riskier': {'x': 900, 'y': 326, 'dir': 'down'}},
+      bonusMaps: [], background: 'img/themes/genx-accscape-2.webp?v=20261112', artSpaces: true
+    };
+  }
 
   // ---- cards -------------------------------------------------------------------
   // Same 20 effects in every theme, so balance stays the same. Only the words change.
@@ -994,7 +1028,23 @@
     return bt && bt !== "Chester's Escape" ? bt : th.title;
   }
   // The built-in board for a new game: a map set's songs, and the theme's own spaces when it has some.
-  function boardFor(setId, themeId) { var b = buildBoard(); themeSpaces(b, themeId); applyMapSet(b, setId); return b; }
+  // acc: an AccSaber game, which plays on the theme's own board when it has one (`accBoard`). That counts as a designer
+  // board everywhere (custom), and `own` says which theme it came with.
+  function boardFor(setId, themeId, acc) {
+    var t = THEMES[themeId], b;
+    if (acc && t && t.accBoard) { b = t.accBoard(); b.custom = true; b.own = themeId; return b; }
+    b = buildBoard(); themeSpaces(b, themeId); applyMapSet(b, setId); return b;
+  }
+  // Before the start, puts a game on the board its theme and mode call for: the theme's own board, or back to the
+  // built-in one. True when it changed. A board the host brought from the designer stays, and so does a running game's.
+  function fitBoard(s, setId) {
+    if (!s || s.status !== 'signup' || (s.board.custom && !s.board.own)) return false;
+    var want = boardFor(setId, s.themeId, s.settings.accsaber);
+    if (!want.own && !s.board.own) return false;
+    if (JSON.stringify(want) === JSON.stringify(s.board)) return false;
+    s.board = want; s.title = gameTitle(s.themeId, want);
+    return true;
+  }
   // Puts a theme's `spaces` on the built-in board and everything else back to the plain board's rules, so a game in
   // sign-ups can switch themes either way. Songs, places and ids stay as they are, and map and blocker spaces never
   // change type. True when anything changed. Never call it on a running game: the spaces are rules players are using.
@@ -1040,7 +1090,7 @@
   root.CGContent = {
     CELL: CELL, PAD: PAD,
     boards: { 'chester-escape': buildBoard },
-    mapSets: MAP_SETS, boardFor: boardFor, themeSpaces: themeSpaces, gameTitle: gameTitle, applyMapSet: applyMapSet,
+    mapSets: MAP_SETS, boardFor: boardFor, fitBoard: fitBoard, themeSpaces: themeSpaces, gameTitle: gameTitle, applyMapSet: applyMapSet,
     themes: THEMES, finishWords: finishWords, FINISH_WORDS: FINISH_WORDS,
     cardsFor: cardsFor, cardWords: WORDS,
     effectText: effectText, cardEffectText: cardEffectText, spaceEffectText: spaceEffectText, BLANK_MSG: BLANK_MSG

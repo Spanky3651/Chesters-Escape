@@ -3400,7 +3400,7 @@
       '<label class="check"><input type="checkbox" data-set="exactFinish"' + (s.settings.exactFinish ? ' checked' : '') + '> <span>Exact roll needed to ' + fw().verb + '</span></label>' +
       '<label class="check"><input type="checkbox" data-set="oneFinishPerDay"' + (s.settings.oneFinishPerDay !== false ? ' checked' : '') + '> <span>Podium ' + fw().verbs + ' one per day' + hint('After the top 3, anyone can ' + fw().verb + '.') + '</span></label></section>';
     if (!over) {
-      T.game += '<section class="hsec"><h3>Theme and board</h3><div class="row"><label>Theme ' + themeOptions(s, 'themeSel') + '</label></div><p style="margin-top:10px">Changing the theme keeps everyone where they are.</p>';
+      T.game += '<section class="hsec"><h3>Theme and board</h3><div class="row"><label>Theme ' + themeOptions(s, 'themeSel') + '</label></div><p style="margin-top:10px">Changing the theme keeps everyone where they are.' + (s.board.own ? ' This theme has its own board for AccSaber games.' : '') + '</p>';
       if (signup && designerBoard()) T.game += '<h4 class="hsub">Designer board</h4><p>Swap this game onto the board from the designer. Sign-ups and the start time stay, and everyone picks a route again.</p><div class="row"><button type="button" class="btn small ghost" data-h="loadboard">Use the designer board</button></div>';
       if (running) T.game += '<p class="why">To start a new game, end this one first (End of the game, above). The next game is set up here once it\'s over.</p>';
       T.game += '</section>';

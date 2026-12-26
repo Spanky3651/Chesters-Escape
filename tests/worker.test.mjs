@@ -700,6 +700,32 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     h.state.themeId = 'taco-christmas'; h.syncMaps(); assert.strictEqual(sp(h), plain, 'switching away puts the plain spaces back');
     h.state.status = 'running'; h.state.themeId = 'taco-newyear'; h.syncMaps(); assert.strictEqual(sp(h), plain, 'a running game keeps its spaces');
     const d = await make('taco-christmas', BEATERS, false, 'My board'); d.state.themeId = 'taco-newyear'; d.syncMaps(); assert.strictEqual(sp(d), plain, 'a designer board keeps its spaces');
+    // Snowy AccSaber games play on LumberJack's own board; its map games, other themes and designer boards don't
+    const GX = GENX, bn = (g) => [g.state.board.own || '', g.state.title].join('|'), her = "snowy|Chester's Snowy AccScape", built = "|Chester's Snowy Escape";
+    const a = await make('snowy', GX, true, null); a.clan = () => GX;
+    assert.strictEqual(bn(a), built, 'a game cleared before this, on the built-in board');
+    assert.strictEqual(a.syncMaps(), true); assert.strictEqual(bn(a), her, 'gets her board in sign-ups'); assert.strictEqual(a.state.players.d1.route, 'longer', 'routes stay picked');
+    assert.deepStrictEqual(E.checkBoard(a.state.board), [], 'a sound board'); assert.strictEqual(a.syncMaps(), false, 'nothing left to change'); assert.strictEqual(a.shotFits(), true, 'the Discord picture of her board fits');
+    a.state.settings.accsaber = false; a.syncMaps(); assert.strictEqual(bn(a), built, 'a map game goes back to the built-in board'); assert(a.state.board.spaces.L1.bsr.length, 'with its maps');
+    a.state.settings.accsaber = true; a.syncMaps(); a.state.themeId = 'christmas'; a.syncMaps(); assert.strictEqual(a.state.board.own, undefined, 'another theme does too');
+    a.state.themeId = 'snowy'; a.state.status = 'running'; a.syncMaps(); assert.strictEqual(a.state.board.own, undefined, 'never a running game');
+    const dz = await make('snowy', GX, true, 'My board'); dz.syncMaps(); assert.strictEqual(dz.state.title, 'My board', 'a designer board stays');
+    // Clear the old game and Start the next game keep her board
+    const HOST = { id: '9', name: 'Host', isHost: true, clan: GX };
+    for (const [act, args] of [['clearGame', { hide: true }], ['newGame', { hide: true }]]) {
+      const n = await make('snowy', GX, true, null); n.clan = () => GX; delete n.posts; n.accVet = async () => {}; n.state.status = 'finished';
+      const r = await n.act(HOST, act, args); assert(!r.error, act + ': ' + r.error); assert.strictEqual(bn(n), her, act + ' keeps her board'); assert(E.isHidden(n.state));
+      assert.strictEqual(n.state.order.length, act === 'clearGame' ? 0 : 3);
+    }
+    // A server restart leaves her board alone, so nothing moves and the host can still undo
+    {
+      const saved = JSON.parse(JSON.stringify(a.state)); saved.status = 'signup'; saved.settings.accsaber = true; saved.themeId = 'snowy'; C.fitBoard(saved, '');
+      assert.strictEqual(saved.board.own, 'snowy'); const store = new Map([['state', saved]]);
+      const w = new Game({ storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, v), getAlarm: async () => null, setAlarm: async () => {}, delete: async (k) => store.delete(k) }, blockConcurrencyWhile: (f) => f() }, { GAME_PAGE: 'https://beatsabergames.com/', ACC_API: 'https://api.accsaber.com' });
+      await new Promise((r) => setTimeout(r, 5)); w.clan = () => GX; const was = w.state.seq;
+      assert.strictEqual(w.syncMaps(), false, 'a restart changes nothing'); assert.strictEqual(w.state.seq, was); assert.deepStrictEqual(w.state.board.bonusMaps, [], 'no maps slip onto her board');
+    }
+    console.log('ok  a theme with its own AccSaber board');
     // A sign-up saved on plain spaces whose start comes due with nobody on the page still starts on the theme's spaces
     const q = await make('taco-newyear', BEATERS, false, null); C.themeSpaces(q.state.board, 'taco-christmas'); assert.strictEqual(sp(q), plain);
     q.sweepVisits = async () => {}; let seenAt = null; q.catchUp = async () => { seenAt = sp(q); throw new Error('stop'); };
