@@ -155,7 +155,7 @@
     });
   }
 
-  function replayUrl(scoreId) { return 'https://replay.beatleader.com/?scoreId=' + encodeURIComponent(scoreId); }
+  function replayUrl(scoreId) { return 'https://replayer.beatleader.com/?scoreId=' + encodeURIComponent(scoreId); }
 
   // .bplist with every board map. difficulties lists each Standard difficulty so any choice is highlighted.
   function playlist(title, keys, image, by, about) {

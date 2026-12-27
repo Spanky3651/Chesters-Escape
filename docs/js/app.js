@@ -1039,11 +1039,13 @@
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
   };
   var dockEv = null;
-  function isBLReplay(url) { return /^https:\/\/replay\.beatleader\.(com|xyz)\//.test(String(url || '')); }
+  // BeatLeader's viewer moved to replayer.beatleader.com. Links saved or pasted with an old host get the new one.
+  function newReplay(url) { return String(url || '').replace(/^https:\/\/replay\.beatleader\.(com|xyz)\//, 'https://replayer.beatleader.com/'); }
+  function isBLReplay(url) { return /^https:\/\/replayer\.beatleader\.com\//.test(newReplay(url)); }
   function replayEmbedOK() { return window.matchMedia('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches; }
   function replayChip(url, evId) {
     var on = dockEv === evId;
-    url = String(url).replace(/^https:\/\/replay\.beatleader\.xyz\//, 'https://replay.beatleader.com/');   // .xyz is gone (Nov 2026)
+    url = newReplay(url);
     return ' <a class="rp-chip" href="' + esc(url) + '" target="_blank" rel="noopener" data-replay="' + esc(url) + '" data-rpev="' + evId + '"' + (on ? ' aria-pressed="true"' : '') + ' title="Watch the replay">' + RP_ICON + '<span>' + (on ? 'Watching' : 'Replay') + '</span></a>';
   }
   function openReplay(a) {
@@ -3237,7 +3239,7 @@
     if (rf) {
       var warn = rf.at < (t.since || 0) - 60000 ? ' <b class="ap-bad">Played before they got this map.</b>' : '', other = song && song.hash && rf.hash !== song.hash ? ' <b class="ap-bad">This replay is for a different map.</b>' : '';
       facts.push(['▶️', '<b>' + esc(DIFF_LABEL[rf.diff] || rf.diff) + ' replay</b>, played ' + esc(apClock(rf.at)) + (t.since ? ' <span class="why">(got this map ' + esc(apClock(t.since)) + ')</span>' : '') + warn + other]);
-    } else if (c.url) facts.push(['🔗', 'They sent a link: <a href="' + esc(c.url) + '" target="_blank" rel="noopener">open it</a>.']);
+    } else if (c.url) facts.push(['🔗', 'They sent a link: <a href="' + esc(newReplay(c.url)) + '" target="_blank" rel="noopener">open it</a>.']);
     else facts.push(['⚠️', 'No replay sent. Check their BeatLeader profile, or ask them for one.']);
     if (b && rf) {
       var best = mine[rf.diff];
@@ -3266,7 +3268,7 @@
       if (lb.plays) html += '<p class="why ap-foot">' + lb.plays + ' play' + (lb.plays === 1 ? '' : 's') + ' on BeatLeader' + (lb.top ? '. #1 is ' + esc(lb.top.name) + ' at ' + (lb.top.acc * 100).toFixed(2) + '%' : '') + (lb.partial ? '. Ranks past 300 aren\'t checked' : '') + '.</p>';
       html += '</div>';
     }
-    html += '<div class="ap-sec ap-links">' + (c.url ? '<a class="btn small ghost" href="' + esc(c.url) + '" target="_blank" rel="noopener">▶ Watch replay</a>' : '') +
+    html += '<div class="ap-sec ap-links">' + (c.url ? '<a class="btn small ghost" href="' + esc(newReplay(c.url)) + '" target="_blank" rel="noopener">▶ Watch replay</a>' : '') +
       (lb ? '<a class="btn small ghost" href="https://beatleader.com/leaderboard/global/' + encodeURIComponent(lb.id) + '" target="_blank" rel="noopener">Leaderboard on BeatLeader ↗</a>' : '') +
       (p.blId ? '<a class="btn small ghost" href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener">' + esc(p.name) + ' on BeatLeader ↗</a>' : '') + '</div>' +
       '<div class="ap-sec ap-acts"><button type="button" class="btn small good" data-h="approve"' + args + '>Approve</button><button type="button" class="btn small ghost" data-h="reject"' + args + '>Reject</button></div></div>';
