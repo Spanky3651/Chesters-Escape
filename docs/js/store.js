@@ -483,10 +483,24 @@
     var self = this;
     return this._fetch('/api/state?since=' + this._seq).then(function (r) {
       if (r.hidden) { location.reload(); return; }   // the host hid the next game: show the between-games page
+      var own0 = (self.accRead || {}).own;
       if (r.acc !== undefined) self.accRead = r.acc;   // a read that found nothing new moves no seq, but the last-read line still updates
       if (r.state && r.state.seq !== self._seq) { self._apply(r); self._emit({ action: 'poll' }); }
+      else if ((self.accRead || {}).own !== own0) self._emit({ action: 'poll' });   // the AccSaber sign-in ran out: show Sign in again
       else if (r.online && (r.online.slice().sort().join() !== (self.online || []).slice().sort().join())) { self.online = r.online; self._emit({ action: 'online' }); }
     }).catch(function () {});
+  };
+  // The open page's quiet look at the player's own AccSaber missions. The server sends the game back only when it found
+  // something; otherwise this gives null and nothing is redrawn.
+  LiveStore.prototype.accAuto = function () {
+    var self = this;
+    return this.post('/api/act', { action: 'verify', args: { auto: true } }).then(function (r) {
+      if (r.state) { self._apply(r); self._emit({ action: 'verify', result: r.result }); return r.result; }
+      var own0 = (self.accRead || {}).own;
+      if (r.acc !== undefined) self.accRead = r.acc;
+      if ((self.accRead || {}).own !== own0) self._emit({ action: 'poll' });
+      return null;
+    });
   };
   LiveStore.prototype.act = function (name, a) {
     var self = this;

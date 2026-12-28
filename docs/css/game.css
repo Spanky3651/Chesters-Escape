@@ -398,6 +398,8 @@ body[data-theme="thanksgiving"] .chip.long { border-color: #4a6a2a; color: #c8e3
 .acc-read[hidden] { display: none; }
 .acc-read-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent); }
 .acc-read.down { color: var(--text); }
+.roll-copy .acc-lost { margin: 8px 2px 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.acc-lost .btn.link { display: inline; font-size: inherit; padding: 4px 0; color: var(--text); }
 .acc-miss { margin: 12px 2px 0; padding: 11px 13px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); }
 .roll-copy .acc-miss b { display: block; font: 700 14.5px/1.3 var(--ui); color: var(--text); margin-bottom: 4px; }
 .roll-copy .acc-miss p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }

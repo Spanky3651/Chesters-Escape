@@ -46,6 +46,7 @@
   //   d/base/cur   game day, daily count at the day's start, daily count now
   //   wk/wbase/wcur  AccSaber week, weekly count at the week's start, weekly count now
   //   wGot         the week the bonus roll was given
+  //   ds/ws        when base and wbase were set: a mission finished since then isn't in them (accOwn)
   var ACC_WEEK0 = Date.UTC(1970, 0, 5, 4);   // a Monday, 4:00 AM UTC (AccSaber's weekly reset)
   function isAcc(s) { return !!(s && s.settings && s.settings.accsaber); }
   function accWeek(t) { return Math.floor(((t || now()) - ACC_WEEK0) / (7 * 86400000)); }
@@ -88,7 +89,7 @@
       if (d != null && a.cur > d) d = a.cur;
       if (w != null && a.wcur > w) w = a.wcur;
       if (d != null) {
-        if (a.d !== s.day || rebase) { a.base = rebase || a.cur == null ? d : a.cur; a.d = s.day; changed = true; }
+        if (a.d !== s.day || rebase) { a.base = rebase || a.cur == null ? d : a.cur; a.d = s.day; a.ds = now(); changed = true; }
         var was = a.cur > a.base;
         if (a.cur !== d) { a.cur = d; changed = true; }
         // paused: the clan check above already paused them, so the daily doesn't unlock a roll (the thread says so).
@@ -105,7 +106,10 @@
         }
       }
       if (w != null) {
-        if (a.wk !== wk) { a.wbase = rebase || a.wcur == null ? w : a.wcur; a.wk = wk; changed = true; }
+        if (a.wk !== wk) {
+          var fresh = rebase || a.wcur == null;
+          a.wbase = fresh ? w : a.wcur; a.ws = fresh ? now() : wkFrom(a, wk); a.wk = wk; changed = true;
+        }
         if (a.wcur !== w) { a.wcur = w; changed = true; }
         if (w > a.wbase && a.wGot !== wk && s.status === 'running') {
           a.wGot = wk; p.accBonus = (p.accBonus || 0) + 1; changed = true;
@@ -115,6 +119,31 @@
     });
     if (changed) s.seq++;
     return changed;
+  }
+  // When a new AccSaber week's count starts: the reset, or the day's turn if that ran late (its read already counted
+  // what was finished up to then).
+  function wkFrom(a, wk) { return Math.max(ACC_WEEK0 + wk * 7 * 86400000, a.ds || 0); }
+  // A player's own missions, read with their AccSaber sign-in, which shows a finished one long before the public list
+  // does. list: [{ id, pool, completedAt, status }]. The ones finished since the day's (or week's) count started are
+  // added to where it started, and accUpdate keeps the higher of that and the public count, so the public list
+  // catching up later never counts a mission twice. Returns true when something new was found.
+  function accOwn(s, pid, list, at) {
+    var p = s.players[pid], a = p && p.acc, aid = accIdOf(p);
+    if (!isAcc(s) || s.status !== 'running' || !a || !aid || p.finished || a.cur == null || a.d !== s.day || !a.ds) return false;
+    var done = function (pool, from) {
+      var ids = {};
+      (list || []).forEach(function (m) {
+        if (!m || m.id == null || String(m.pool || '').toLowerCase() !== pool || (m.status && String(m.status).toLowerCase() !== 'completed')) return;
+        if (Date.parse(m.completedAt) >= from) ids[m.id] = 1;
+      });
+      return Object.keys(ids).length;
+    };
+    var c = {}, one = {}, wk = accWeek(at), same = a.wk === wk, d = done('daily', a.ds);
+    if (d) c.d = a.base + d;
+    var from = same ? a.ws : wkFrom(a, wk), w = a.wcur != null && from ? done('weekly', from) : 0;
+    if (w) c.w = (same ? a.wbase : a.wcur) + w;
+    one[aid] = c;
+    return accUpdate(s, one, at, { d: false, w: false });
   }
   // Map game with a BeatLeader clan: a player seen outside it is paused ('bl') until they're back in it.
   // Only while the game runs; the host's "let them play" (clanOk) wins.
@@ -152,7 +181,7 @@
   // At the day's turn: today's count starts where yesterday's ended (the worker reads it again
   // right after the reset to make it exact).
   function accNewDay(s) {
-    s.order.forEach(function (pid) { var a = s.players[pid].acc; if (a && a.cur != null) { a.base = a.cur; a.d = s.day; } });
+    s.order.forEach(function (pid) { var a = s.players[pid].acc; if (a && a.cur != null) { a.base = a.cur; a.d = s.day; a.ds = now(); } });
   }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -1232,7 +1261,7 @@
   var E = {
     VERSION: VERSION, makeUpShortDay: makeUpShortDay, swapMaps: swapMaps, DEFAULTS: DEFAULTS,
     createGame: createGame, swapCards: swapCards, sameCards: sameCards, addPlayer: addPlayer, accIdOf: accIdOf, removePlayer: removePlayer, clearPlayers: clearPlayers, react: react, reactor: reactor, REACTIONS: REACTIONS, LEGACY_REACTIONS: LEGACY_REACTIONS, signupsOpen: signupsOpen, isHidden: isHidden, hide: hide, reveal: reveal, chooseRoute: chooseRoute,
-    canRoll: canRoll, swapRepeats: swapRepeats, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate,
+    canRoll: canRoll, swapRepeats: swapRepeats, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate, accOwn: accOwn,
     completeTask: completeTask, claimTask: claimTask, rejectClaim: rejectClaim, matchScores: matchScores, improveClears: improveClears, diffLabel: diffLabel, fillModes: fillModes, assumeStandard: assumeStandard,
     setPosition: setPosition, hostCard: hostCard, resetPlayer: resetPlayer,
     routeOf: routeOf, spaceAt: spaceAt, progress: progress, remaining: remaining, sameTrack: sameTrack, sameTrackLeft: sameTrackLeft, passedOver: passedOver, exitIndex: exitIndex,

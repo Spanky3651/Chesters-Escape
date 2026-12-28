@@ -494,25 +494,38 @@
   // next, so a mission that hasn't shown yet reads as AccSaber's lag, not a bug (Taoh Rihze, Dec 2026). Gold when
   // AccSaber isn't answering. From the Worker's acc info (store.accRead); nothing before the first read or until the
   // Worker sends it. tickCountdowns keeps the minutes current.
+  // accFast: the player's AccSaber sign-in reads their own missions, so a finished one shows quickly and the open page
+  // checks by itself every minute while today's daily is missing (accOnReturn). Off while that gets no answer.
+  function accFast() { var r = store && store.accRead; return !!(r && r.own === 'on' && !r.ownDown); }
+  function accWaiting() { var s = st(), p = me(); if (!s || !p || !E.isAcc(s) || p.finished) return false; var c = E.canRoll(s, p.id); return c.code === 'mission' || !!(c.ok && c.bonus && p.rolledDay !== s.day); }
   function minsText(ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
   function accReadText(r) {
     var now = Date.now();
+    if (accFast() && r.ownAt && r.ownAt >= (r.at || 0)) {
+      var o = now - r.ownAt, more = accWaiting() ? 'keeps checking while this page is open' : r.next ? 'next check ' + (r.next - now >= 60000 ? 'in ' + minsText(r.next - now) : 'soon') : '';
+      return 'Checked AccSaber ' + (o < 60000 ? 'just now' : minsText(o) + ' ago') + (more ? ' \u00b7 ' + more : '');
+    }
     if (r.down) return 'AccSaber isn\'t answering. ' + (r.at ? 'Last good check ' + minsText(now - r.at) + ' ago.' : 'The game keeps trying.');
     var ago = now - r.at, left = r.next ? r.next - now : 0;
     return 'Checked AccSaber ' + (ago < 60000 ? 'just now' : minsText(ago) + ' ago') + (r.next ? ' \u00b7 next check ' + (left >= 60000 ? 'in ' + minsText(left) : 'soon') : '');
   }
   function accReadHtml() {
     // No read yet: an empty hidden line, so the tick can show it once the first read arrives without a re-render.
-    if (accMissNow()) return '<div class="acc-miss" data-accread><b>Not on AccSaber yet</b><p class="acc-miss-t">' + esc(accMissText()) + '</p></div>';
+    if (accMissNow()) return '<div class="acc-miss" data-accread><b>Not on AccSaber yet</b><p class="acc-miss-t">' + esc(accMissText()) + '</p></div>' + accLostHtml();
     var r = store && store.accRead, has = !!(r && (r.at || r.down));
-    return '<div class="acc-read' + (has && r.down ? ' down' : '') + '" data-accread' + (has ? '' : ' hidden') + '><span class="acc-read-dot" aria-hidden="true"></span><span class="acc-read-t">' + (has ? esc(accReadText(r)) : '') + '</span></div>';
+    return '<div class="acc-read' + (has && r.down && !accFast() ? ' down' : '') + '" data-accread' + (has ? '' : ' hidden') + '><span class="acc-read-dot" aria-hidden="true"></span><span class="acc-read-t">' + (has ? esc(accReadText(r)) : '') + '</span></div>' + accLostHtml();
+  }
+  // Their AccSaber sign-in ran out or was removed: the public list still works, only slower.
+  function accLostHtml() {
+    var r = store && store.accRead;
+    return r && r.own === 'lost' ? '<p class="acc-lost">The game can\'t see your missions directly right now, so new ones take longer to show. <button type="button" class="btn link" id="accAgain"' + (accBusy ? ' disabled' : '') + '>' + esc(accBusy || 'Sign in with AccSaber again') + '</button></p>' : '';
   }
   // After a Check my missions that found nothing, the panel keeps a note that AccSaber posts missions up to 10
   // minutes late and the game picks them up on its own (players kept asking, Dec 2026; the toast alone was gone in
   // 4 s). It stays until the panel's state changes: a daily, weekly or lifeline back found, or the day turns. In
-  // memory only. The Worker reads AccSaber at most once every 3 minutes, so a press inside that gap can't find
-  // anything new: the check buttons count down instead.
-  var accMiss = null, accChecking = false, ACC_GAP = 3 * 60000;
+  // memory only. The Worker reads the public list at most once every 3 minutes, so a press inside that gap can't find
+  // anything new: the check buttons count down instead. With the player's own sign-in the gap is 15 seconds.
+  var accMiss = null, accChecking = false, ACC_GAP = 3 * 60000, ACC_OWN_GAP = 15000;
   function accMissKey() {
     var s = st(), p = me();
     if (!s || !p || !E.isAcc(s)) return '';
@@ -522,14 +535,17 @@
   function accMissNow() { if (accMiss && accMiss.key !== accMissKey()) accMiss = null; return accMiss; }
   function accWaitLeft() {
     if (!accMissNow()) return 0;
+    if (accFast()) return Math.max(0, accMiss.at + ACC_OWN_GAP - Date.now());
     var r = store && store.accRead, from = r && r.at ? Math.min(r.at, accMiss.at) : accMiss.at;
     return Math.max(0, from + ACC_GAP - Date.now());
   }
   function mmss(ms) { var sec = Math.ceil(ms / 1000); return Math.floor(sec / 60) + ':' + pad2(sec % 60); }
   function accMissText() {
     var r = store && store.accRead, tail = (accMiss && accMiss.roll ? 'unlocks your roll' : 'picks it up') + ' on its own, so there\'s no need to keep pressing.';
+    if (accFast() && accWaiting()) return 'A finished mission can take a little while to show on AccSaber. The game keeps checking while this page is open and ' + tail;
     if (r && r.down) return 'AccSaber isn\'t answering right now. The game keeps trying and ' + tail;
     var left = r && r.next ? r.next - Date.now() : 0;
+    if (accFast()) return 'A finished mission can take a little while to show on AccSaber. Check again soon, or the game checks ' + (left >= 60000 ? 'in ' + minsText(left) : 'soon') + ' and ' + tail.replace(', so there\'s no need to keep pressing', '');
     return 'AccSaber posts a finished mission up to 10 minutes late. The game checks again ' + (r && r.next ? (left >= 60000 ? 'in ' + minsText(left) : 'soon') : 'within 15 minutes') + ' and ' + tail;
   }
   // The check buttons (the panel's, the small one after the day's roll and the phone bar's) while the gap runs.
@@ -566,10 +582,11 @@
       if (el.classList.contains('acc-miss')) { var mt = el.querySelector('.acc-miss-t'), m = accMissNow() ? accMissText() : ''; if (mt && m && mt.textContent !== m) mt.textContent = m; return; }
       if (!ar || (!ar.at && !ar.down)) { el.hidden = true; return; }
       var t = accReadText(ar), tx = el.querySelector('.acc-read-t');
-      el.hidden = false; el.classList.toggle('down', !!ar.down);
+      el.hidden = false; el.classList.toggle('down', !!ar.down && !accFast());
       if (tx && tx.textContent !== t) tx.textContent = t;
     });
     accWaitTick();
+    accOnReturn(true);
     var els = document.querySelectorAll('[data-countdown]');
     Array.prototype.forEach.call(els, function (el) {
       var left = Number(el.dataset.countdown) - Date.now();
@@ -647,6 +664,10 @@
     accBusy = 'Signing you in'; accRender();
     store.accFinish(b).then(function (r) {
       track('acc-linked'); accBusy = '';
+      // Signed in again during the game: they're playing already, so there's nothing to join.
+      if (!r.seated && st().status === 'running' && me() && me().accId) {
+        return store.poll().then(function () { accRender(); if (store.accRead && store.accRead.own === 'on') toast('AccSaber is connected. The game can see your missions directly again.', 'good'); else toast('You\'re signed in, but the game still can\'t see your missions directly. It keeps checking the public list.', ''); accBackAt = 0; accOnReturn(); });
+      }
       if (!r.seated) { if (accLogin()) accJoin(); else accRender(); return; }
       var kept = needsLink(me());   // already on the list: the sign-in did it all
       return store.poll().then(function () { accRender(); toast(kept ? 'AccSaber linked. Your spot is safe.' : 'You\'re signed up as ' + me().name + ' now.', 'good'); });
@@ -700,7 +721,7 @@
         el.innerHTML = '<h2>This game is over</h2><p class="lede">You can join the next one when its sign-ups open.</p>' +
           (store.mode === 'live' && store.user ? '<p class="why">Signed in to Discord as ' + esc(store.user.name) + '. <button type="button" class="btn link" id="logoutBtn">Sign out</button></p>' : '');
       } else if (accLogin()) {
-        el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">' + (store.mode === 'live' && store.accLink ? 'You\'re signed in with AccSaber as <b>' + esc(store.accLink) + '</b>.' : 'Sign in with AccSaber so the game can find your missions. Your name and picture come from there. It can\'t change anything on your account.') +
+        el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">' + (store.mode === 'live' && store.accLink ? 'You\'re signed in with AccSaber as <b>' + esc(store.accLink) + '</b>.' : 'Sign in with AccSaber so the game can find your missions. Your name and picture come from there. The game stays signed in to check your missions, and it can\'t change anything on your account.') +
           (store.accClan && !(accErr && accErr.code === 'acc-clan') ? ' This game is for the <b>' + esc(store.accClan) + '</b>.' : '') + '</p>' + accJoinHtml() +
           (store.mode === 'live' && store.user ? '<p class="why">Signed in to Discord as ' + esc(store.user.name) + '. <button type="button" class="btn link" id="logoutBtn">Sign out</button></p>' : '');
       } else {
@@ -1730,18 +1751,26 @@
   // Open AccSaber button icon: a crosshair (accuracy) in the button's text color with a dot in the theme accent.
   var ACC_MARK = '<svg class="acc-mark" viewBox="0 0 16 16" fill="none" stroke="var(--text)" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.2"/><circle cx="8" cy="8" r="1.6" fill="var(--accent)" stroke="none"/><path d="M8 .8v3M8 12.2v3M.8 8h3M12.2 8h3"/></svg>';
   // Coming back to the game while today's roll waits on a mission: check AccSaber quietly, and say so
-  // only when the roll unlocked. At most once a minute (the server reads AccSaber every 3 minutes at most).
-  var accBackAt = 0;
-  function accOnReturn() {
+  // only when the roll unlocked. At most once a minute (the server reads the public list every 3 minutes at most).
+  // auto: the same look while the page just stays open, every minute (5 after two hours untouched), for players whose
+  // AccSaber sign-in reads their own missions.
+  var accBackAt = 0, lastUse = Date.now();
+  function accOnReturn(auto) {
+    auto = auto === true;   // also a focus listener, which passes its event
     if (typeof store === 'undefined' || !store) return;
+    if (auto && (!store.accAuto || !store.accRead || store.accRead.own !== 'on' || document.visibilityState !== 'visible' || Date.now() - accBackAt < (Date.now() - lastUse > 7200000 ? 300000 : 60000))) return;
     var s = st(), p = me();
-    if (store.mode !== 'live' || !s || !p || !(E.isAcc(s) || p.paused === 'bl') || animating || Date.now() - accBackAt < 60000) return;
+    if (store.mode !== 'live' || !s || !p || !(E.isAcc(s) || p.paused === 'bl') || animating || accChecking || Date.now() - accBackAt < 60000) return;
     var cr = E.canRoll(s, p.id), code = cr.bonus && p.rolledDay !== s.day ? 'mission' : cr.code, bonus0 = p.accBonus || 0, lives0 = E.lifeLeft(p);
-    if (code !== 'mission' && code !== 'paused') return;
+    if (code !== 'mission' && (auto || code !== 'paused')) return;
     accBackAt = Date.now();
-    // Like Check my missions, this counts as the player's own check, so the server sends no push for it:
+    // Like Check my missions, this counts as the player's own check, so the server sends no push for it (the auto one
+    // does push: the player may be in the headset):
     // a weekly bonus or a lifeline back found here is told in the toast.
-    store.act('verify').then(function (r) {
+    (auto ? store.accAuto() : store.act('verify')).then(function found(r) {
+      if (auto && !r) return;
+      if (animating) { setTimeout(function () { found(r); }, 400); return; }   // a roll started meanwhile: let it land first
+      s = st(); p = me() || p;
       var a = r && r.acc; renderAll();
       if (r && !a && code === 'paused' && !r.paused) { sfx.good(); toast('You\'re back in the clan. Roll the d4!', 'good'); return; }
       var wk = !!(a && a.bonus > bonus0), back = a && a.lifelines > lives0 ? ' Lifeline back: you have ' + a.lifelines + ' of ' + E.LIFELINES + '.' : '';
@@ -1776,7 +1805,7 @@
     if (wait > 0) { toast('Not on AccSaber yet. Check again in ' + mmss(wait) + '.', ''); return; }   // the phone bar's button, or a stale tap
     // Nothing found: keep the note in the panel (roll: this check was for today's roll).
     var missed = function (roll) { accMiss = { at: Date.now(), key: accMissKey(), roll: roll }; renderAll(); };
-    btn.disabled = true; btn.textContent = 'Checking AccSaber'; accChecking = true;
+    btn.disabled = true; btn.textContent = 'Checking AccSaber'; accChecking = true; accBackAt = Date.now();
     track('check-accsaber');
     store.act('verify').then(function (r) {
       var a = r && r.acc;
@@ -2604,7 +2633,7 @@
     });
     var tip = function (icon, html) { return '<li><span class="hw-ti" aria-hidden="true">' + icon + '</span><span>' + html + '</span></li>'; };
     var tips = '<ul class="hw-tips">' +
-      (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. Roll that day: an unused roll doesn\'t carry over to the next day. The first weekly mission each week adds one bonus roll, saved until you use it (not on a lost turn). The game checks AccSaber for you every 15 minutes, or press Check my missions any time. AccSaber can take up to 10 minutes to show a finished mission.') +
+      (acc ? tip('✅', 'No maps to play here. Finish one AccSaber daily mission after the reset and your roll for the day unlocks. Roll that day: an unused roll doesn\'t carry over to the next day. The first weekly mission each week adds one bonus roll, saved until you use it (not on a lost turn). ' + (store.mode === 'live' && store.accLogin && !(store.accRead && store.accRead.own === 'lost') ? 'While your roll is waiting, this page keeps checking for your mission, or press Check my missions any time. With the page closed, the game checks every 15 minutes.' : 'The game checks AccSaber for you every 15 minutes, or press Check my missions any time. AccSaber can take up to 10 minutes to show a finished mission.')) +
         tip('🛟', 'Dailies too hard today? Everyone starts with ' + E.LIFELINES + ' lifelines. Use one to take that day\'s roll without a mission. Finish a daily later that day and you get it back. Finish both dailies in one day to earn one back, up to ' + E.LIFELINES + '. Still one roll a day: a lifeline never adds an extra roll.') :
       tip('🎵', 'Every roll ends with a map. Stop on a space without one and you get a bonus map, unless a card took away turns: losing them is the setback.' + (breaks.length ? ' ' + breaks.join(' and ') + (breaks.length > 1 ? ' spaces are the only breaks.' : ' is the only break.') : ''))) +
       tip('🔗', acc ? 'Moved by a card or event? Whatever you land on that way (back to start, lose a turn, move spaces, cards) is skipped. Shortcuts and currents still carry you.' : 'Moved by a card or event? Play the space if it\'s a map. Anything else you land on that way (back to start, lose a turn, move spaces, cards) is skipped. Shortcuts and currents still carry you.') +
@@ -3975,7 +4004,7 @@
       var ps = e.target.closest('[data-pass]'); if (ps) { animating = true; store.act('pass', { task: ps.closest('.task').dataset.task }).then(function (r) { celebrateClear(r.cleared || []); }, function (er) { animating = false; fail(er); }); return; }
       if (e.target.closest('#joinBtn')) { openJoin(false); return; }
       if (e.target.closest('#linkBtn')) { openJoin(true); return; }
-      if (e.target.closest('#accSign') || e.target.closest('#accSwitch')) { accSign(); return; }
+      if (e.target.closest('#accSign') || e.target.closest('#accSwitch') || e.target.closest('#accAgain')) { accSign(); return; }
       if (e.target.closest('#accJoin')) { accJoin(); return; }
       if (e.target.closest('a[href*="/auth/login"]')) track('sign-in');
       if (e.target.closest('#logoutBtn')) { track('sign-out'); store.logout(); return; }
@@ -4300,7 +4329,7 @@
     // slows down (every 40 seconds after 5 minutes, every 2 minutes after 30) so idle tabs don't eat the
     // server's daily allowance; any tap, key or scroll brings it back to full speed.
     if (store.mode === 'live') {
-      var lastUse = Date.now(), lastPoll = Date.now();
+      var lastPoll = Date.now();
       var used = function () { var idle = Date.now() - lastUse; lastUse = Date.now(); if (idle > 300000 && Date.now() - lastPoll > 20000 && document.visibilityState === 'visible') { lastPoll = Date.now(); store.poll(); } };
       ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, used, { passive: true, capture: true }); });
       document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') used(); });

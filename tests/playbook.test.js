@@ -194,6 +194,13 @@ for (const id of chesterThemes) {
   need((dac.match(/missed\((true|false)\)/g) || []).length === 3, 'app.js doAccCheck', 'a nothing-found check no longer leaves the Not on AccSaber yet note');
   need(/accWaitLeft\(\)[\s\S]{0,200}return; \}/.test(dac), 'app.js doAccCheck', 'a check inside the 3-minute gap is sent anyway');
   need(/function tickCountdowns\(\) \{[\s\S]{0,1400}accWaitTick\(\)/.test(app) && /renderReplayBtn\(\); accWaitTick\(\);/.test(app), 'app.js accWaitTick', 'the check buttons stop counting down the 3-minute gap');
+  // Players signed in with AccSaber: the open page looks by itself every minute, only while a daily is missing, never on
+  // top of the button's check, and quietly (a look that finds nothing redraws nothing).
+  const aor = (app.match(/function accOnReturn\(auto\) \{[\s\S]*?\n  \}\n/) || [''])[0];
+  need(/accOnReturn\(true\)/.test(app) && /own !== 'on'/.test(aor) && /visibilityState !== 'visible'/.test(aor) && /60000/.test(aor), 'app.js accOnReturn', 'the open page\'s own mission check lost one of its limits');
+  need(/accChecking/.test(aor) && /if \(auto && !r\) return;/.test(aor), 'app.js accOnReturn', 'the quiet check can clash with the button or redraw for nothing');
+  need(/if \(animating\) \{ setTimeout/.test(aor), 'app.js accOnReturn', 'a check that comes back during a roll redraws the board under it');
+  need(/id="accAgain"/.test(app) && /closest\('#accAgain'\)/.test(app), 'app.js accLostHtml', 'no way to sign in with AccSaber again');
   // A background read that finds nothing new moves no seq, so the poll has to take acc on its own or the line goes stale.
   need(/prototype\.poll = function[\s\S]{0,400}self\.accRead = r\.acc/.test(read('docs/js/store.js')), 'store.js poll', 'polls drop the last-read info');
 }

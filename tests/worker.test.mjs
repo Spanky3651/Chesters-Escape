@@ -1155,7 +1155,7 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
 {
   const front = (await import(R + '/worker/src/index.js')).default;
   const base = globalThis.fetch, SITE = 'https://beatsabergames.com/', SRV = 'https://chester-game.msploit.workers.dev';
-  let USERS = {}, TOK = {}, blCalls = 0, accSays = null, posts = [];   // USERS: AccSaber players; TOK: code -> what it signs in as
+  let USERS = {}, TOK = {}, REF = {}, MINE = {}, LIVE = {}, mineCalls = 0, refN = 0, blCalls = 0, accSays = null, posts = [];   // USERS: AccSaber players; TOK: code -> what it signs in as
   const res = (status, j) => ({ ok: status < 400, status, json: async () => j, text: async () => JSON.stringify(j) });
   globalThis.fetch = async (url, init) => {
     url = String(url);
@@ -1163,10 +1163,18 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     if (accSays && url.includes('accsaber') && accSays[0].test(url)) return res(accSays[1], {});
     if (url.endsWith('/v1/oauth/token')) {
       const f = Object.fromEntries(new URLSearchParams(init.body)), t = TOK[f.code]; posts.push(f);
+      const issue = (id, at) => { const rt = 'ref-' + (++refN); REF[rt] = id; LIVE[at] = id; return res(200, { access_token: at, refresh_token: rt, expires_in: 3600 }); };
+      if (f.grant_type === 'refresh_token') { const id = REF[f.refresh_token]; delete REF[f.refresh_token]; if (f.client_secret !== 'app-s3cret') { REF[f.refresh_token] = id; return res(401, { message: 'Invalid client secret' }); } return id ? issue(id, 'tok-r' + (++refN)) : res(401, {}); }   // each one works once
       if (!t || t.used) return res(401, { message: 'Invalid authorization code' });
       const ch = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(f.code_verifier))).toString('base64url');
       if (ch !== t.challenge || f.client_id !== 'app1' || f.redirect_uri !== SRV + '/auth/accsaber/callback') return res(401, {});
-      t.used = true; return res(200, { access_token: 'tok-' + f.code });
+      t.used = true; return issue(t.id, 'tok-' + f.code);
+    }
+    if (url.includes('/v1/users/me/missions')) {
+      mineCalls++;
+      const id = LIVE[String(init.headers.authorization).replace('Bearer ', '')]; if (!id) return res(401, {});
+      const l = MINE[id] || [], done = /completed=true/.test(url), page = Number((url.match(/page=(\d+)/) || [])[1] || 0);
+      return Array.isArray(l) ? res(200, done ? l : []) : res(200, done ? { content: l.pages[page], totalPages: l.pages.length } : []);
     }
     if (url.endsWith('/v1/auth/me')) { const c = String(init.headers.authorization).replace('Bearer tok-', ''), id = TOK[c].id; return res(200, id ? { player: { id, name: USERS[id].name } } : { player: null }); }
     const um = url.match(/\/v1\/users\/([^/?]+)$/);
@@ -1206,7 +1214,7 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     assert.strictEqual((await front.fetch(new Request(SRV + '/api/acc/start', { method: 'POST', body: '{}' }), envFor(g))).status, 401, 'needs a Discord session');
     assert((await call(g, tok, '/api/acc/start', { ret: 'https://evil.test/' })).error, 'only our own pages can be returned to');
     const q = await begin(g, tok);
-    assert.deepStrictEqual([q.get('client_id'), q.get('response_type'), q.get('scope'), q.get('code_challenge_method'), q.get('redirect_uri')], ['app1', 'code', 'identify', 'S256', SRV + '/auth/accsaber/callback']);
+    assert.deepStrictEqual([q.get('client_id'), q.get('response_type'), q.get('scope'), q.get('code_challenge_method'), q.get('redirect_uri')], ['app1', 'code', 'identify missions.read', 'S256', SRV + '/auth/accsaber/callback']);
     assert.strictEqual(q.get('code_challenge').length, 43);
     assert(!('client_secret' in q) && !q.toString().includes('app-s3cret'), 'the secret never goes to the browser');
     let r = await call(g, tok, '/api/act', { action: 'join', args: {} });
@@ -1225,10 +1233,106 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     assert.strictEqual(blCalls, 0, 'BeatLeader is never asked');
     assert.strictEqual(r.accLink, 'Acca1'); assert.strictEqual(r.accLogin, true);
     assert((g.hostMsgs || []).some((m) => /signed up/.test(m.title)), 'the host hears about the sign-up');
-    assert(!JSON.stringify([g.state, g.meta, await g.ctx.storage.get('acclink:21')]).includes('tok-'), 'no token kept');
+    const kept = await g.ctx.storage.get('acctok:21'), raw = Buffer.from(kept.ct).toString('latin1');
+    assert(kept.id === 'a1' && !raw.includes('tok-') && !raw.includes('ref-'), 'the kept sign-in is encrypted');
+    assert(!JSON.stringify([r, g.state, g.meta, g.undoList, await g.ctx.storage.get('acclink:21'), g.hostMsgs]).match(/tok-|ref-/), 'and never in the game, the log or an answer');
     r = await call(g, tok, '/api/acc/finish', { code: b.code, state: b.state });
     assert.strictEqual(r.code, 'acc-token', 'a code only works once');
-    ok('AccSaber sign-in signs a player up with no BeatLeader and keeps no token');
+    ok('AccSaber sign-in signs a player up with no BeatLeader and keeps the sign-in encrypted');
+  }
+  {
+    // Check my missions reads the player's own missions, long before the public list has them
+    const M = (id, pool = 'daily', at = clock, more = {}) => ({ id, pool, status: 'completed', completedAt: new Date(at).toISOString(), ...more });
+    const start = async (n, acc, env) => {
+      USERS = { [acc]: user(acc) }; ACC = { daily: { [acc]: 50 }, weekly: { [acc]: 9 } }; MINE = {};
+      const g = await game(env); await signIn(g, n, acc); let r = await g.act(U(n), 'join', {}); assert(!r.error, r.error);
+      await g.act(U(n), 'route', { route: 'longer' }); await g.act({ id: 'h', isHost: true }, 'startNow', {});
+      return { g, p: g.state.players['d' + n], check: (args = {}) => g.act(U(n), 'verify', args), acc };
+    };
+    clock = Date.UTC(2026, 11, 28, 20);   // a Monday
+    let { g, p, check } = await start('71', 'm1');
+    MINE.m1 = [M('old', 'daily', clock - 3600e3), M('w0', 'weekly', clock - 3600e3), M('card', 'clan')];
+    clock += 60e3; let n = mineCalls, r = await check({ auto: true });
+    assert(mineCalls === n + 2 && !r.state && r.acc.own === 'on' && r.acc.ownAt === clock, 'a quiet check that finds nothing sends no game: ' + JSON.stringify(r).slice(0, 200));
+    assert(!E.accDaily(g.state, p) && !p.accBonus, 'missions from before the start and clan cards don\'t count');
+    n = mineCalls; await check({ auto: true }); assert.strictEqual(mineCalls, n, 'at most one read every 10 seconds');
+    clock += 60e3; MINE.m1.push(M('d1'), M('d1'), { ...M('d9'), status: 'active' }, { ...M('d8'), completedAt: null }); clock += 20e3;
+    r = await check({ auto: true }); assert(r.state && r.result.acc.daily && r.result.acc.canRoll, 'found with the public list still at 50');
+    assert.strictEqual(p.acc.cur, 51, 'one mission, listed twice, counts once');
+    assert.strictEqual(g.state.events.filter((e) => e.t === 'mission').length, 1);
+    ACC.daily.m1 = 51; clock += 5 * 60e3; g.accAt = 0; await g.accRefresh({ force: true });
+    assert(p.acc.cur === 51 && g.state.events.filter((e) => e.t === 'mission').length === 1, 'the public list catching up adds nothing');
+    r = await g.act(U('71'), 'roll', { noWeekly: true, day: 1 }); assert(!r.error, r.error);
+    // the weekly and the second daily, on their own
+    p.lifelines = 1; MINE.m1.push(M('w1', 'weekly'), M('d2')); clock += 30e3; r = await check();
+    assert(r.result.acc.bonus === 1 && r.result.acc.lifelines === 2, 'weekly bonus and both dailies: ' + JSON.stringify(r.result));
+    ACC = { daily: { m1: 52 }, weekly: { m1: 10 } }; clock += 5 * 60e3; g.accAt = 0; await g.accRefresh({ force: true });
+    assert(p.accBonus === 1 && p.lifelines === 2, 'nothing twice');
+    // the next day: yesterday's missions don't unlock it, today's does
+    clock = g.meta.nextCutoff; await g.catchUp(clock); clock += 60e3; assert.strictEqual(g.state.day, 2);
+    r = await check(); assert(!r.result.acc.daily, 'yesterday\'s don\'t count today');
+    MINE.m1.push(M('d3')); clock += 20e3; r = await check(); assert(r.result.acc.daily && p.acc.cur === 53);
+    // a new AccSaber week, seen first by the player's own check
+    p.accBonus = 0; clock = Date.UTC(2027, 0, 4, 4, 0, 0); await g.catchUp(clock); clock += 10 * 60e3; g.accAt = clock;
+    MINE.m1.push(M('w2', 'weekly')); clock += 20e3; r = await check({ auto: true });
+    assert.strictEqual(p.accBonus, 1, 'the new week\'s bonus'); ACC.weekly.m1 = 11; g.accAt = 0; await g.accRefresh({ force: true }); assert.strictEqual(p.accBonus, 1);
+    ok('Check my missions finds a finished mission from the player\'s own list, and the public list adds nothing twice');
+
+    // the roll itself looks too, and a lifeline is kept when the daily is there
+    ({ g, p, check } = await start('72', 'm2')); clock += 60e3; MINE.m2 = [M('x1')]; clock += 5e3;
+    r = await g.act(U('72'), 'roll', { lifeline: true }); assert(!r.error && E.lifeLeft(p) === 3, 'rolled as the daily, lifeline kept');
+    // a tired access token: refreshed once, the new refresh token saved
+    const before = (await g.accTokGet('72')).rt; clock += 2 * 3600e3; MINE.m2.push(M('x2')); clock += 5e3; p.lifelines = 2; await check();
+    const t2 = await g.accTokGet('72'); assert(p.lifelines === 3 && t2.rt !== before && REF[t2.rt] === 'm2', 'refreshed and saved');
+    clock += 2 * 3600e3; let k = posts.length; await Promise.all([check(), check(), check({ auto: true })]); assert.strictEqual(posts.length, k + 1, 'three checks at once refresh once');
+    // AccSaber down: the sign-in stays, the public list still gets asked
+    clock += 60e3; accSays = [/me\/missions/, 503]; r = await check(); assert(r.acc.own === 'on' && r.acc.ownDown === clock);
+    clock += 60e3; accSays = [/me\/missions/, 403]; r = await check(); assert.strictEqual(r.acc.own, 'on', 'a block doesn\'t end the sign-in');
+    clock += 2 * 3600e3; accSays = [/oauth\/token/, 503]; r = await check(); assert.strictEqual(r.acc.own, 'on', 'nor does an outage while refreshing');
+    accSays = null; clock += 60e3; r = await check(); assert(r.acc.own === 'on' && !r.acc.ownDown, 'and it comes back');
+    // our own mistake (a wrong app secret) doesn't cost anyone their sign-in
+    clock += 2 * 3600e3; g.env.ACC_CLIENT_SECRET = 'wrong'; r = await check(); assert(r.acc.own === 'on' && r.acc.ownDown); g.env.ACC_CLIENT_SECRET = 'app-s3cret';
+    clock += 60e3; r = await check(); assert(r.acc.own === 'on' && !r.acc.ownDown, 'works again once the secret is right');
+    // no answer for hours while the public list works: offer a new sign-in, and recover by itself if it comes back
+    accSays = [/me\/missions/, 403]; clock += 60e3; await check(); clock += 6.1 * 3600e3; assert.strictEqual((await g.accReadInfo(U('72'))).own, 'on', 'one bad read long ago is not a lost sign-in'); await check(); assert.strictEqual((await g.accReadInfo(U('72'))).own, 'lost'); accSays = null; clock += 60e3; assert.strictEqual((await check()).acc.own, 'on');
+    // the standard refusal can name a client too: it still ends the sign-in
+    { const keep = await g.accTokGet('72'), f0 = globalThis.fetch; await g.accTokPut('72', 'm2', { at: 'x', rt: 'y', exp: 1 }); clock += 60e3;
+      globalThis.fetch = async (u, i) => (String(u).endsWith('/v1/oauth/token') ? res(400, { error: 'invalid_grant', error_description: 'issued to another client' }) : f0(u, i));
+      assert.strictEqual((await check()).acc.own, 'lost'); globalThis.fetch = f0; await g.accTokPut('72', 'm2', keep); }
+    // signing in again while a refresh is under way: the newer one stays
+    clock += 2 * 3600e3; g.accOwnAt = {}; const slow = check({ auto: true }); await g.accTokPut('72', 'm2', { at: 'tok-new', rt: 'ref-new', exp: clock + 9e9 }); LIVE['tok-new'] = 'm2'; await slow; assert.strictEqual((await g.accTokGet('72')).at, 'tok-new');
+    // access removed on AccSaber: the sign-in is dropped, the public list keeps working, and signing in again mid-game fixes it
+    LIVE = {}; REF = {}; clock = g.meta.nextCutoff; await g.catchUp(clock); clock += 4 * 60e3; ACC.daily.m2 = 60; g.accAt = 0;
+    r = await check(); assert(r.acc.own === 'lost' && r.result.acc.daily, 'the public list still finds it'); assert(!(await g.ctx.storage.get('acctok:72')));
+    n = mineCalls; clock += 60e3; r = await check({ auto: true }); assert(mineCalls === n && !r.state, 'no more tries');
+    r = (await signIn(g, '72', 'm2')).r; assert(r.ok, JSON.stringify(r)); r = await check(); assert.strictEqual(r.acc.own, 'on');
+    // someone else's account mid-game is refused, and its sign-in isn't kept
+    USERS.m9 = user('m9'); assert.strictEqual((await signIn(g, '72', 'm9')).r.code, 'acc-mid'); assert.strictEqual((await g.accTokGet('72')).id, 'm2');
+    // a changed server key can't read it: same as signed out
+    g.env.SESSION_SECRET = 'other'; clock += 60e3; r = await check(); assert.strictEqual(r.acc.own, 'lost'); g.env.SESSION_SECRET = 's3cret';
+    ok('saved AccSaber sign-ins refresh once, survive outages, and end cleanly when access is removed');
+
+    // the open page's own check still pushes (the player may be in the headset); the button's doesn't
+    ({ g, p, check } = await start('75', 'm5')); let sent = []; g.pushTo = async (subs, m) => { sent.push(m.title); return { sent: 1, failed: 0 }; }; g.meta.push = [{ uid: '75', endpoint: 'e' }];
+    clock += 60e3; MINE.m5 = [M('n1')]; clock += 5e3; await check({ auto: true }); assert(sent.length === 1 && /Daily mission found/.test(sent[0]), JSON.stringify(sent));
+    sent = []; MINE.m5.push(M('n2', 'weekly')); clock += 20e3; r = await check(); assert(r.result.acc.bonus === 1 && !sent.length, 'told on the page, no push');
+    // back in the clan with a daily done: unpaused first, then the mission, so the thread reads right
+    clock = g.meta.nextCutoff; await g.catchUp(clock); clock += 5 * 60e3; p.paused = 'clan'; MINE.m5.push(M('n3')); clock += 5e3; g.accAt = 0; await check();
+    const last = g.state.events.filter((e) => e.t === 'mission' || e.t === 'unpaused').slice(-2); assert.deepStrictEqual(last.map((e) => [e.t, !!e.paused]), [['unpaused', false], ['mission', false]]);
+
+    // finished missions on several pages, oldest first
+    ({ g, p, check } = await start('73', 'm3')); clock += 60e3;
+    MINE.m3 = { pages: [[M('p1', 'daily', clock - 9e8), M('p2', 'daily', clock - 8e8)], [M('p3', 'daily', clock - 7e8), M('p4')]] }; clock += 5e3;
+    r = await check(); assert(r.result.acc.daily && p.acc.cur === 51, 'the newest is on the last page');
+    // someone joining a running game starts from their count at that moment
+    USERS.m4 = user('m4'); ACC.daily.m4 = 7; ACC.weekly.m4 = 2; await signIn(g, '74', 'm4'); MINE.m4 = [M('q0', 'daily', clock - 1000)];
+    r = await g.act(U('74'), 'join', {}); assert(!r.error); const q = g.state.players.d74; assert(q.acc.cur === 7 && !E.accDaily(g.state, q));
+    clock += 30e3; r = await g.act(U('74'), 'verify', {}); assert(!r.result.acc.daily, 'done before joining doesn\'t count');
+    MINE.m4.push(M('q1')); clock += 30e3; r = await g.act(U('74'), 'verify', {}); assert(r.result.acc.daily, 'done after joining does');
+    // each player only ever sees their own; a visitor gets nothing
+    assert.strictEqual((await g.accReadInfo({ id: '999' })).own, ''); assert.strictEqual((await g.accReadInfo(null)).own, '');
+    ok('own missions work across pages and for players who join late');
+    clock = Date.UTC(2026, 11, 28, 20);
   }
   {
     // the sign-in only counts for the Discord player who started it

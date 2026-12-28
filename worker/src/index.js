@@ -310,12 +310,20 @@ async function authCallback(env, req, url, ctx) {
 //   2. AccSaber sends the browser to /auth/accsaber/callback, which only hands the code back to the page.
 //   3. The page sends the code to /api/acc/finish with its own Discord session. The state says who started the sign-in,
 //      and it has to be the same player: someone tricked into opening another player's sign-in link never gets linked to them.
-// The code is worthless without the PKCE key (made from SESSION_SECRET, never sent to the browser). The access token is
-// used once, to ask AccSaber who the player is, and then thrown away. Codes and tokens are never stored or logged.
+// The code is worthless without the PKCE key (made from SESSION_SECRET, never sent to the browser). The game keeps the
+// player's sign-in to read their finished missions (identify and missions.read: it can't change anything). It's
+// encrypted, stored apart from the game, and never sent to the page or logged (see "Own missions").
 const ACC_AUTH = 'https://accsaber.com/oauth/authorize';
 const accApi = (env) => env.ACC_API || 'https://api.accsaber.com';
+const ACC_SCOPE = 'identify missions.read';
 const accClientId = (env) => String((env && env.ACC_CLIENT_ID) || '').trim();
 const accRedirect = (url) => url.origin + '/auth/accsaber/callback';
+// Swaps a code or a refresh token at AccSaber. Form fields only: a JSON body gets a 500.
+const accToken = (env, form) => fetch(accApi(env) + '/v1/oauth/token', { method: 'POST', headers: { 'user-agent': 'ChestersEscape', accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(25000), body: new URLSearchParams({ ...form, client_id: accClientId(env), ...(env.ACC_CLIENT_SECRET ? { client_secret: String(env.ACC_CLIENT_SECRET).trim() } : {}) }).toString() }).catch(() => null);
+// What gets kept of a token answer: the access token, the refresh token and when the access token runs out (a minute early).
+const accKeep = (t) => ({ at: String(t.access_token), rt: String(t.refresh_token || ''), exp: Date.now() + Math.max(60, (Number(t.expires_in) || 3600) - 60) * 1000 });
+// The key saved sign-ins are encrypted with. Made from SESSION_SECRET, so changing that means signing in again.
+const accKey = async (env) => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode(await hmac(env.SESSION_SECRET, 'accsaber-token-key|1'))), 'AES-GCM', false, ['encrypt', 'decrypt']);
 const accVerifier = (env, st) => hmac(env.SESSION_SECRET, 'accsaber-pkce|' + st.d + '|' + st.n);
 async function accStart(env, req, url, user, body) {
   if (!accClientId(env)) return { error: 'AccSaber sign-in is not set up yet.', code: 'acc-off' };
@@ -324,7 +332,7 @@ async function accStart(env, req, url, user, body) {
   if (!ret || !/^https?:$/.test(ret.protocol) || !origins(env).includes(ret.origin)) return { error: 'That return address is not allowed.' };
   const st = { k: 'acc', d: user.id, c: user.clan.id, r: ret.origin + ret.pathname, n: crypto.randomUUID(), exp: Date.now() + 10 * 60 * 1000 };
   const challenge = b64u(await crypto.subtle.digest('SHA-256', enc.encode(await accVerifier(env, st))));
-  const q = new URLSearchParams({ client_id: accClientId(env), redirect_uri: accRedirect(url), response_type: 'code', scope: 'identify', state: await sign(env, st), code_challenge: challenge, code_challenge_method: 'S256' });
+  const q = new URLSearchParams({ client_id: accClientId(env), redirect_uri: accRedirect(url), response_type: 'code', scope: ACC_SCOPE, state: await sign(env, st), code_challenge: challenge, code_challenge_method: 'S256' });
   return { url: ACC_AUTH + '?' + q };
 }
 async function accCallback(env, req, url, ctx) {
@@ -348,8 +356,7 @@ async function accFinish(env, req, url, ctx, user, body) {
   const down = () => fail('acc-down', "AccSaber didn't answer. Try again in a minute.");
   const ask = (path, init) => fetch(accApi(env) + path, { ...init, headers: { 'user-agent': 'ChestersEscape', accept: 'application/json', ...init.headers } }).catch(() => null);
   const busy = (r) => !r || r.status === 429 || r.status >= 500;
-  // Form fields only: AccSaber answers a JSON body with a 500.
-  const t = await ask('/v1/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: String(body.code || '').slice(0, 2000), redirect_uri: accRedirect(url), client_id: accClientId(env), ...(env.ACC_CLIENT_SECRET ? { client_secret: String(env.ACC_CLIENT_SECRET).trim() } : {}), code_verifier: await accVerifier(env, st) }).toString() });
+  const t = await accToken(env, { grant_type: 'authorization_code', code: String(body.code || '').slice(0, 2000), redirect_uri: accRedirect(url), code_verifier: await accVerifier(env, st) });
   if (busy(t)) return down();
   const tok = t.ok ? await t.json().catch(() => null) : null;
   if (!tok || !tok.access_token) return fail('acc-token', "AccSaber wouldn't finish the sign-in. Try again.");
@@ -357,7 +364,7 @@ async function accFinish(env, req, url, ctx, user, body) {
   if (busy(m)) return down();
   const me = m.ok ? await m.json().catch(() => null) : null, p = (me && me.player) || {}, id = p.id == null ? '' : String(p.id);
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return fail(m.ok ? 'acc-no-profile' : 'acc-token', m.ok ? 'There is no AccSaber player profile for that account yet. Set one up on accsaber.com, then try again.' : "AccSaber wouldn't finish the sign-in. Try again.");
-  return await gameStub(env, user.clan).accLinked(user, { id, name: cleanText(p.name, 60) }, netOf(req));
+  return await gameStub(env, user.clan).accLinked(user, { id, name: cleanText(p.name, 60) }, netOf(req), tok.scope && !/missions\.read/.test(String(tok.scope)) ? null : accKeep(tok));
 }
 
 // ---------------------------------------------------------------------------
@@ -1250,7 +1257,7 @@ export class Game extends DurableObject {
     await this.visit(user);
     const chat = await this.chatLink();
     if (this.dirty) { this.dirty = false; await this.save(); }
-    const acc = await this.accReadInfo();
+    const acc = await this.accReadInfo(user);
     if (since === s.seq) return { state: null, me, canPlay, online: this.onlineNow(), chat, acc };
     // The first load also brings the popups this player has seen on their other devices.
     const seen = since === -1 ? await this.seenFlags(user) : undefined;
@@ -1268,7 +1275,7 @@ export class Game extends DurableObject {
   // AccSaber games: when the game last read AccSaber, when the next background read is due (the alarm, not
   // before the 3-minute gap accRead keeps) and since when AccSaber hasn't answered. The page's line under
   // Check my missions. null for map games, or before the first read.
-  async accReadInfo() {
+  async accReadInfo(user) {
     const s = this.state;
     if (!E.isAcc(s) || s.status === 'finished' || (!this.meta.accLast && !this.meta.accDown)) return null;
     let next = null;
@@ -1276,7 +1283,10 @@ export class Game extends DurableObject {
     // An alarm inside accRead's 3-minute gap skips the read (the day's turn is forced, so that one reads), and the
     // read comes one CHECK_EVERY later.
     if (next && this.accAt && next < this.accAt + 3 * 60000 && next !== this.meta.nextCutoff) next += CHECK_EVERY;
-    return { at: this.meta.accLast || null, next: next || null, down: this.meta.accDown || null };
+    // own: this player's AccSaber sign-in reads their missions directly ('on'), or it's gone ('lost': sign in again).
+    // ownAt: its last good read. ownDown: since when it gets no answer.
+    const o = (user && (this.accOwnAt || {})[user.id]) || {};
+    return { at: this.meta.accLast || null, next: next || null, down: this.meta.accDown || null, own: await this.accOwnState(user), ownAt: o.ok || null, ownDown: o.down || null };
   }
 
   // "Seen once" flags per Discord account (How to play, While you were away, score reveals, badges, the map swap
@@ -1397,7 +1407,7 @@ export class Game extends DurableObject {
         case 'roll': {
           this.mine(s, pid);
           // AccSaber mode: a roll still locked looks for a newly finished mission first.
-          if (E.isAcc(s) && (a.lifeline || ['mission', 'paused'].includes(E.canRoll(s, pid).code))) await this.accRefresh({ by: pid });
+          if (E.isAcc(s) && (a.lifeline || ['mission', 'paused'].includes(E.canRoll(s, pid).code))) await this.accLook(pid, { by: pid });
           // Map game: a player paused for leaving the BeatLeader clan may have added it back.
           if (s.players[pid] && s.players[pid].paused === 'bl') await this.blClanCheck([pid]);
           // A lifeline roll whose check just found today's daily rolls as the daily instead: the lifeline stays.
@@ -1417,7 +1427,13 @@ export class Game extends DurableObject {
         }
         case 'verify':
           this.mine(s, pid);
-          if (E.isAcc(s)) { await this.accRefresh({ by: pid, told: true }); const p = s.players[pid]; result = { acc: { daily: E.accDaily(s, p), bonus: p.accBonus || 0, lifelines: E.lifeLeft(p), canRoll: E.canRoll(s, pid).ok, paused: !!p.paused } }; break; }
+          if (E.isAcc(s)) {
+            // auto: the open page's quiet check, own missions only. One that finds nothing changes nothing, so nothing is
+            // saved or sent. One that finds something still pushes: the page may be open with the player in the headset.
+            if (a && a.auto) { if (!(await this.accOwn(pid)).found) return { result: {}, acc: await this.accReadInfo(user) }; }
+            else await this.accLook(pid, { by: pid, told: true });
+            const p = s.players[pid]; result = { acc: { daily: E.accDaily(s, p), bonus: p.accBonus || 0, lifelines: E.lifeLeft(p), canRoll: E.canRoll(s, pid).ok, paused: !!p.paused } }; break;
+          }
           if (s.players[pid] && s.players[pid].paused === 'bl') await this.blClanCheck([pid]);
           result = { cleared: await this.check(pid), paused: !!(s.players[pid] && s.players[pid].paused) }; break;
         case 'claim': {
@@ -1621,7 +1637,7 @@ export class Game extends DurableObject {
     if (snap) await this.pushUndo(snap, user);
     await this.save();
     if (this.state.players[pid] && !this.invisible(user)) this.seen(pid);
-    const out = { result, state: E.publicState(this.state), me: this.state.players[pid] ? pid : null, canPlay: true, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), asked: this.joinAsks().some((x) => x.id === String(user.id)), accLogin: this.accSignin(), accLink: await this.accLinkName(user), acc: await this.accReadInfo() };
+    const out = { result, state: E.publicState(this.state), me: this.state.players[pid] ? pid : null, canPlay: true, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), asked: this.joinAsks().some((x) => x.id === String(user.id)), accLogin: this.accSignin(), accLink: await this.accLinkName(user), acc: await this.accReadInfo(user) };
     if (user.isHost) { out.joinAsks = this.joinAsks(); out.access = this.access(); out.discord = this.discordInfo(); out.undo = this.undoInfo(); out.hostOut = this.hostOut(user); out.invisible = this.invisible(user); }
     return out;
   }
@@ -2028,13 +2044,13 @@ export class Game extends DurableObject {
   }
   // --- AccSaber sign-in (AccSaber games) ---
   // Which AccSaber player a Discord account proved to be: { id, name, at }, kept beside the game (not in its state), so
-  // the next AccSaber game doesn't ask again. No token is kept.
+  // the next AccSaber game doesn't ask again. The sign-in itself is kept separately, encrypted (Own missions, below).
   async accLinkOf(uid) { try { const l = await this.ctx.storage.get('acclink:' + uid); return l && l.id ? l : null; } catch { return null; } }
   // The page may start an AccSaber sign-in: only in an AccSaber game with the app set.
   async accOn(user) { this.useClan(user); this.game(); return this.accSignin(); }
   async accLinkName(user) { if (!user || !this.accSignin()) return ''; const l = await this.accLinkOf(user.id); return l ? l.name || l.id : ''; }
   // Someone finished AccSaber's sign-in (accFinish checked it's the same player who started it).
-  async accLinked(user, who, net) {
+  async accLinked(user, who, net, tok) {
     this.useClan(user);
     const s = this.game(), p = s.players[this.pidFor(user)], was = E.accIdOf(p);
     if (E.isAcc(s) && s.status === 'running' && was && was !== who.id) {
@@ -2053,11 +2069,96 @@ export class Game extends DurableObject {
       }
       this.accSeat(p.id, user, who, c.au);
       await this.ctx.storage.put('acclink:' + user.id, { id: who.id, name: who.name, at: Date.now() });
+      await this.accTokPut(user.id, who.id, tok);
       await this.save();
       return { ok: true, name: who.name || who.id, seated: true };
     }
     await this.ctx.storage.put('acclink:' + user.id, { id: who.id, name: who.name, at: Date.now() });
+    await this.accTokPut(user.id, who.id, tok);
     return { ok: true, name: who.name || who.id };
+  }
+  // --- Own missions ---
+  // Each player's AccSaber sign-in, encrypted, at 'acctok:<discord id>': { id, iv, ct }, id being the AccSaber player it
+  // belongs to. With it the game reads that player's own missions, which show a finished one long before the public list.
+  // AccSaber swaps the refresh token on every use, so the new one is saved before anything else happens with it.
+  async accTokPut(uid, accId, tok) {
+    delete (this.accOwnAt || {})[uid];
+    if (!tok || !tok.at) { await this.ctx.storage.delete('acctok:' + uid); return; }
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(uid + '|' + accId) }, await accKey(this.env), enc.encode(JSON.stringify(tok)));
+    await this.ctx.storage.put('acctok:' + uid, { id: accId, iv, ct: new Uint8Array(ct) });
+  }
+  async accTokGet(uid) {
+    const v = await this.ctx.storage.get('acctok:' + uid); if (!v || !v.ct) return null;
+    try { return { id: v.id, tag: String(v.iv), ...JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: v.iv, additionalData: enc.encode(uid + '|' + v.id) }, await accKey(this.env), v.ct))) }; } catch { return { id: v.id, tag: String(v.iv) }; }
+  }
+  // The sign-in is over (access removed on AccSaber, say). Not if the player signed in again while AccSaber answered.
+  async accTokDrop(uid, tag) { const v = await this.ctx.storage.get('acctok:' + uid); if (v && String(v.iv) === tag) await this.accTokPut(uid, v.id, null); }
+  async accOwnState(user) {
+    if (!user || !this.accSignin()) return '';
+    const l = await this.accLinkOf(user.id); if (!l) return '';
+    const v = await this.ctx.storage.get('acctok:' + user.id).catch(() => null), p = this.state.players[this.pidFor(user)], o = (this.accOwnAt || {})[user.id] || {};
+    // Still no answer after 6 hours of trying while the public list works: something is wrong with this sign-in, so offer a new one.
+    const stuck = o.down && !this.meta.accDown && o.at - o.down > 6 * HOUR;
+    return v && v.id === ((p && E.accIdOf(p)) || l.id) && !stuck ? 'on' : 'lost';
+  }
+  // A player's check: their own missions, then the public list when those showed nothing new. Paused for the clan: the
+  // public list first, since it's the one that knows they're back.
+  async accLook(pid, opts) {
+    const p = this.state.players[pid], paused = !!(p && p.paused);
+    if (paused) await this.accRefresh(opts);
+    if (!(await this.accOwn(pid, opts)).found && !paused) await this.accRefresh(opts);
+  }
+  // Reads one player's own missions and counts them. { found }: something new. One read per player at a time (a refresh
+  // token only works once), and at most one every 10 seconds.
+  accOwn(pid, opts = {}) {
+    const s = this.state, p = s.players[pid], at = (this.accOwnAt = this.accOwnAt || {}), busy = (this.accOwnBusy = this.accOwnBusy || {});
+    const uid = p && p.discordId;
+    if (!uid || !E.isAcc(s) || s.status !== 'running' || p.finished || !this.accSignin()) return Promise.resolve({ found: false });
+    if (busy[uid]) return busy[uid];
+    if (at[uid] && Date.now() - at[uid].at < 10000) return Promise.resolve({ found: false });
+    return (busy[uid] = this.accOwnRead(uid, pid, opts).catch(() => ({ found: false })).finally(() => { delete busy[uid]; }));
+  }
+  async accOwnRead(uid, pid, opts) {
+    let tok = await this.accTokGet(uid);
+    if (!tok || tok.id !== E.accIdOf(this.state.players[pid])) return { found: false };
+    const now = Date.now(), o = (this.accOwnAt[uid] = { ...(this.accOwnAt[uid] || {}), at: now });
+    const down = () => { o.down = o.down || now; return { found: false }; };
+    let list = tok.at && now < tok.exp ? await this.accMine(tok.at) : 401;
+    if (list === 401) {
+      if (!tok.rt) { await this.accTokDrop(uid, tok.tag); return { found: false }; }
+      const r = await accToken(this.env, { grant_type: 'refresh_token', refresh_token: tok.rt });
+      // Refused: the sign-in is over. Unless AccSaber is refusing the app itself (a wrong secret), which isn't the player's.
+      if (r && (r.status === 400 || r.status === 401)) { const why = await r.text().catch(() => ''); if (/client/i.test(why) && !/invalid_grant/i.test(why)) return down(); await this.accTokDrop(uid, tok.tag); return { found: false }; }
+      const t = r && r.ok ? await r.json().catch(() => null) : null;
+      if (!t || !t.access_token) return down();
+      const next = { ...accKeep(t), rt: String(t.refresh_token || tok.rt) }, cur = await this.accTokGet(uid);
+      if (!cur || cur.tag !== tok.tag) return { found: false };   // signed in again meanwhile: that one is newer
+      await this.accTokPut(uid, tok.id, next); this.accOwnAt[uid] = o; tok = await this.accTokGet(uid);
+      list = await this.accMine(next.at);
+      if (list === 401) { await this.accTokDrop(uid, tok.tag); return { found: false }; }
+    }
+    if (!list) return down();
+    o.ok = Date.now(); delete o.down;
+    // The game can change while AccSaber answers: another player, another game, a new day (accOwn counts from its start).
+    const s = this.state, p = s.players[pid];
+    if (!p || E.accIdOf(p) !== tok.id) return { found: false };
+    const seq0 = s.seq, found = E.accOwn(s, pid, list, Date.now());
+    if (found) { this.dirty = true; this.accPushQueue(s.events.filter((e) => e.id > seq0), opts); await this.accPushFlush(); }
+    return { found };
+  }
+  // The player's missions: the open list (it can still hold the ones just finished) plus the finished ones. An array, 401
+  // when the sign-in isn't good any more, or null when AccSaber didn't answer (a 403 too: a block isn't the player's doing).
+  async accMine(at) {
+    const get = (q) => fetch(accApi(this.env) + '/v1/users/me/missions' + q, { headers: { 'user-agent': 'ChestersEscape', accept: 'application/json', authorization: 'Bearer ' + at }, signal: AbortSignal.timeout(10000) }).then(async (r) => (r.status === 401 ? 401 : r.ok ? await r.json() : null)).catch(() => null);
+    const rows = (j) => (Array.isArray(j) ? j : (j && Array.isArray(j.content) && j.content) || []), t = (m) => Date.parse(m && m.completedAt) || 0;
+    const [open, done] = await Promise.all([get(''), get('?completed=true')]);
+    if (open === 401 || done === 401) return 401;
+    if (!open && !done) return null;
+    const l = rows(done), pages = Number((done && (done.totalPages || (done.page && done.page.totalPages))) || 1);
+    // Several pages with the oldest first: the new ones are on the last page.
+    const more = pages > 1 && l.length > 1 && t(l[0]) < t(l[l.length - 1]) ? await get('?completed=true&page=' + (pages - 1)) : null;
+    return rows(open).concat(l, more && more !== 401 ? rows(more) : []);
   }
   // The AccSaber half of a join: the profile must exist, be in the clan (when one is set) and not be in the game already.
   // null when it passes; undefined when AccSaber didn't answer.
@@ -2089,6 +2190,9 @@ export class Game extends DurableObject {
     const isNew = !s.players[pid];
     this.accSeat(pid, user, link, c.au);
     if (isNew && !user.isHost) await this.tellSignup(pid);
+    // Joining a running game: their count starts now, so a mission they finish next is found (the next background read is
+    // up to 15 minutes away, and would take it as already done).
+    if (s.status === 'running' && !(s.players[pid].acc && s.players[pid].acc.cur != null)) await this.accRefresh({ force: true, by: pid }).catch(() => false);
     return { pid };
   }
   // Put a checked AccSaber player on the list, or change who a listed player plays as.
