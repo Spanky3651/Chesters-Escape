@@ -280,6 +280,7 @@ const STORE = {
   'cg.muted': 'device',          // sound on or off
   'cg.dcOpen': 'device',         // open Discord links in the app or the browser
   'cg.token': 'device',          // sign-in
+  'cg.login': 'device',          // when Sign in with Discord was last pressed here
   'cg.clan': 'device',           // last clan picked on the switcher
   'cg.switchFx': 'device',       // sessionStorage: the game just switched to, for the switch animation after the reload
   'cg.demo.v1': 'device',        // the demo game (the demo store)

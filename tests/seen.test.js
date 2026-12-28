@@ -38,3 +38,21 @@ assert.strictEqual(sent.length, 3); assert.strictEqual(JSON.parse(sent[2].flags[
 assert.doesNotThrow(() => S._takeSeen({ 'cg.rev.g1': '{', 'cg.seen.g1': 5 }));
 clearTimeout(S._seenT); S._seenOut = {};
 console.log('seen flags page side ok');
+// Discord sign-in coming back in the address: taken when this browser started it (or it's the same player), otherwise only
+// if the player says yes, so a link from someone else can't quietly sign them in as that person.
+(async () => {
+  const tok = (id, name) => Buffer.from(JSON.stringify({ id, name })).toString('base64url') + '.sig', asked = [];
+  let yes = false; global.confirm = (m) => { asked.push(m); return yes; };
+  global.CGConfig = { api: 'https://api.test' }; global.fetch = async () => ({ ok: true, json: async () => ({ live: true, access: 'signin' }) });
+  const back = async (t) => { global.location.hash = '#token=' + encodeURIComponent(t); await global.CGStore.detect(); return mem['cg.token']; };
+  delete mem['cg.token']; mem['cg.login'] = String(Date.now());
+  assert.strictEqual(await back(tok('1', 'Me')), tok('1', 'Me'), 'started here: signed in'); assert(!('cg.login' in mem), 'good once');
+  assert.strictEqual(await back(tok('1', 'Me again')), tok('1', 'Me again'), 'same player: no question'); assert.strictEqual(asked.length, 0);
+  assert.strictEqual(await back(tok('666', 'Zoë')), tok('1', 'Me again'), 'a link from someone else, turned down: still me');
+  assert(asked.length === 1 && asked[0].includes('Zoë'), 'the question names the account');
+  delete mem['cg.token']; assert.strictEqual(await back(tok('666', 'Them')), undefined, 'signed out: asked too');
+  mem['cg.login'] = String(Date.now() - 16 * 60000); await back(tok('666', 'Them')); assert.strictEqual(asked.length, 3, 'an old start does not count');
+  yes = true; assert.strictEqual(await back(tok('2', 'Phone')), tok('2', 'Phone'), 'said yes: signed in');
+  assert.strictEqual(await back('junk'), tok('2', 'Phone'), 'junk is ignored');
+  console.log('sign-in links page side ok');
+})().catch((e) => { console.error(e); process.exit(1); });

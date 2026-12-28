@@ -293,10 +293,35 @@
   function token() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
   function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
   // After Discord login the Worker sends us back with #token=... in the address.
-  function takeTokenFromHash() {
-    var m = location.hash.match(/[#&]token=([^&]+)/);
-    if (m) { setToken(decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); }
+  // Someone could send a player a link carrying their own sign-in, so the player would quietly be signed in as them. A
+  // sign-in this browser didn't start (no press of Sign in in the last 15 minutes) and that isn't already this player's
+  // is only taken if the player says yes. Signing in on another browser than the one it started in lands here too.
+  var LOGIN_KEY = 'cg.login';
+  function whoIs(t) {
+    try {
+      var b = t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+      return JSON.parse(decodeURIComponent(escape(atob(b)))) || {};
+    } catch (e) { return {}; }
   }
+  function startedLogin() {
+    var at = 0; try { at = Number(localStorage.getItem(LOGIN_KEY)) || 0; localStorage.removeItem(LOGIN_KEY); } catch (e) {}
+    return Date.now() - at < 15 * 60000;
+  }
+  function takeTokenFromHash() {
+    var m = location.hash.match(/[#&]token=([^&]+)/), t = '';
+    if (!m) return;
+    try { t = decodeURIComponent(m[1]); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+    var who = whoIs(t), was = token() ? whoIs(token()) : {}, mine = startedLogin() || (who.id && who.id === was.id);
+    if (!who.id) return;
+    if (mine || root.confirm('Finish signing in as ' + String(who.name || '').replace(/\s+/g, ' ').slice(0, 40) + '?\n\nOnly press OK if you just signed in with Discord yourself. If someone sent you this link, press Cancel.')) setToken(t);
+  }
+  // Middle click and Open in new tab (its menu) start a sign-in too.
+  if (root.document && root.document.addEventListener) ['click', 'auxclick', 'contextmenu'].forEach(function (ev) {
+    root.document.addEventListener(ev, function (e) {
+      if (e.target && e.target.closest && e.target.closest('a[href*="/auth/login"]')) try { localStorage.setItem(LOGIN_KEY, String(Date.now())); } catch (x) {}
+    }, true);
+  });
 
   // Back from AccSaber's sign-in: #ascode=...&asstate=... (or #aserr=...). Read once and taken out of the address; the
   // page finishes it with the player's own session once the game has loaded (LiveStore.accFinish).
