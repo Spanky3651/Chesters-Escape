@@ -25,6 +25,11 @@ TESTERS = ""
 # "1" here would start a new game server with every post on; a clan can override it with announce.
 ANNOUNCE_DAYS = "0"
 
+# AccSaber games: players sign up with their AccSaber login. This is the app's client ID from AccSaber (public, not a
+# secret). The app's redirect address must be exactly https://chester-game.msploit.workers.dev/auth/accsaber/callback
+# Empty: AccSaber games use the BeatLeader join instead. Map games never use it.
+ACC_CLIENT_ID = "db1dabc3-2a7f-4c22-99be-778f73a1a1f9"
+
 # One game per clan Discord server. Members of a server can sign in to that clan's game;
 # people in both servers get a switcher. Settings per clan:
 #   name     shown on the switcher
@@ -36,8 +41,8 @@ ANNOUNCE_DAYS = "0"
 #   webhook  name of the secret holding that clan's Discord channel webhook
 #   maps     songs on the board (a map set from content.js); a theme with its own set wins. Empty = the original songs
 #   hosts    optional extra host Discord IDs for this clan only (comma separated)
-#   accClan  AccSaber mode only: sign-up needs this AccSaber clan (its slug) and the player's Discord linked on
-#            BeatLeader; a player who leaves the clan is paused until they rejoin. accClanName is how it's shown
+#   accClan  AccSaber mode only: sign-up needs this AccSaber clan (its slug), checked on the AccSaber profile the
+#            player signs in with; a player who leaves the clan is paused until they rejoin. accClanName is how it's shown
 #   blClan   map games only (AccSaber mode off): sign-up needs this BeatLeader clan (its number) and the player's
 #            Discord linked on BeatLeader. blClanName is its tag, as shown
 #   chat     "off" when players can't post in the channel the game posts into: the page keeps the Discord
@@ -71,6 +76,7 @@ webhook = "DISCORD_WEBHOOK_URL_BEATERS"
 #   DISCORD_CLIENT_ID      from the Discord developer portal, OAuth2 page
 #   DISCORD_CLIENT_SECRET  same page
 #   SESSION_SECRET         any long random string
+#   ACC_CLIENT_SECRET      the AccSaber app's secret (AccSaber games' sign-in fails without it)
 #   DISCORD_WEBHOOK_URL    optional, GenX's game channel webhook for posting results
 #   DISCORD_WEBHOOK_URL_BEATERS  optional, the same for the Beaters server
 #   VAPID_PUBLIC_KEY       optional, push notifications for hosts (see the key command in the setup notes)

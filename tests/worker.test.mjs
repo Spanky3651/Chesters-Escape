@@ -1150,4 +1150,286 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
   assert.strictEqual(JSON.stringify(g.state), before, 'the game state is untouched');
   ok('seen flags on the account');
 }
+// ---------------------------------------------------------------------------
+// AccSaber sign-in (AccSaber games, once ACC_CLIENT_ID is set): the front door, the join, carried-over players and the start
+{
+  const front = (await import(R + '/worker/src/index.js')).default;
+  const base = globalThis.fetch, SITE = 'https://beatsabergames.com/', SRV = 'https://chester-game.msploit.workers.dev';
+  let USERS = {}, TOK = {}, blCalls = 0, accSays = null, posts = [];   // USERS: AccSaber players; TOK: code -> what it signs in as
+  const res = (status, j) => ({ ok: status < 400, status, json: async () => j, text: async () => JSON.stringify(j) });
+  globalThis.fetch = async (url, init) => {
+    url = String(url);
+    if (url.includes('beatleader')) blCalls++;
+    if (accSays && url.includes('accsaber') && accSays[0].test(url)) return res(accSays[1], {});
+    if (url.endsWith('/v1/oauth/token')) {
+      const f = Object.fromEntries(new URLSearchParams(init.body)), t = TOK[f.code]; posts.push(f);
+      if (!t || t.used) return res(401, { message: 'Invalid authorization code' });
+      const ch = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(f.code_verifier))).toString('base64url');
+      if (ch !== t.challenge || f.client_id !== 'app1' || f.redirect_uri !== SRV + '/auth/accsaber/callback') return res(401, {});
+      t.used = true; return res(200, { access_token: 'tok-' + f.code });
+    }
+    if (url.endsWith('/v1/auth/me')) { const c = String(init.headers.authorization).replace('Bearer tok-', ''), id = TOK[c].id; return res(200, id ? { player: { id, name: USERS[id].name } } : { player: null }); }
+    const um = url.match(/\/v1\/users\/([^/?]+)$/);
+    if (um) return USERS[um[1]] ? res(200, { id: um[1], ...USERS[um[1]] }) : res(404, {});
+    return base(url, init);
+  };
+  const user = (id, clan = 'genx-clan') => ({ name: 'Acc' + id, avatarUrl: 'https://pic.test/' + id + '.png', clan: clan ? { slug: clan } : null });
+  const ENV = { ACC_API: 'https://api.accsaber.com', ACC_CLIENT_ID: 'app1', ACC_CLIENT_SECRET: 'app-s3cret', SESSION_SECRET: 's3cret', DISCORD_CLIENT_ID: 'x', DISCORD_CLIENT_SECRET: 'y', GAME_PAGE: SITE, ALLOWED_ORIGINS: 'https://beatsabergames.com', HOSTS: 'h1',
+    CLANS: { genx: { name: 'GenX', guild: '1', game: 'main', accClan: 'genx-clan', accClanName: 'GenX Clan', blClan: '85', blClanName: 'GENX' }, beaters: { name: 'Beaters', order: 2, guild: '2', game: 'beaters' } } };
+  // A game with no players, in AccSaber mode with the sign-in on (or a map game).
+  const game = async (opts = {}) => {
+    const g = await setup(opts); g.env = { ...ENV, ...(opts.env || {}) };
+    if (opts.map) g.state.settings.accsaber = false;
+    if (!opts.keep) g.state.order.slice().forEach((pid) => E.removePlayer(g.state, pid));
+    if (opts.beaters) g.clan = () => ({ name: 'Beaters', id: 'beaters', accClan: '', blClan: '' });
+    return g;
+  };
+  const envFor = (g) => ({ ...g.env, DEV_LOGIN: '1', GAME: { idFromName: (n) => n, get: () => g } });
+  const session = async (g, id, clans = 'genx') => (await (await front.fetch(new Request(SRV + '/dev/login?id=' + id + '&name=P' + id + '&clans=' + clans), envFor(g))).json()).token;
+  const call = async (g, tok, path, body) => { const r = await front.fetch(new Request(SRV + path, { method: 'POST', headers: { authorization: 'Bearer ' + tok, origin: 'https://beatsabergames.com', 'cf-connecting-ip': '203.0.113.7' }, body: JSON.stringify(body || {}) }), envFor(g)); return { status: r.status, ...(await r.json()) }; };
+  const begin = async (g, tok) => { const r = await call(g, tok, '/api/acc/start', { ret: SITE }); assert(r.url, r.error); return new URL(r.url).searchParams; };
+  // AccSaber's page: approves as this AccSaber player and sends the browser to the callback; returns what the page gets in its address
+  let codeN = 0;
+  const approve = async (g, q, id) => {
+    const code = 'code' + (++codeN); TOK[code] = { id, challenge: q.get('code_challenge') };
+    const r = await front.fetch(new Request(q.get('redirect_uri') + '?code=' + code + '&state=' + encodeURIComponent(q.get('state'))), envFor(g));
+    assert.strictEqual(r.status, 302); const to = new URL(r.headers.get('location')), h = new URLSearchParams(to.hash.slice(1));
+    return { to, code: h.get('ascode'), state: h.get('asstate') };
+  };
+  const signIn = async (g, id, acc) => { const tok = await session(g, id), b = await approve(g, await begin(g, tok), acc); return { tok, b, r: await call(g, tok, '/api/acc/finish', { code: b.code, state: b.state }) }; };
+  const quiet = (g) => (g.meta.signinLog || []).map((e) => e.code);
+
+  clock = Date.UTC(2026, 11, 28, 20);
+  {
+    USERS = { a1: user('a1'), a2: user('a2') };
+    const g = await game(), tok = await session(g, '21');
+    assert.strictEqual((await front.fetch(new Request(SRV + '/api/acc/start', { method: 'POST', body: '{}' }), envFor(g))).status, 401, 'needs a Discord session');
+    assert((await call(g, tok, '/api/acc/start', { ret: 'https://evil.test/' })).error, 'only our own pages can be returned to');
+    const q = await begin(g, tok);
+    assert.deepStrictEqual([q.get('client_id'), q.get('response_type'), q.get('scope'), q.get('code_challenge_method'), q.get('redirect_uri')], ['app1', 'code', 'identify', 'S256', SRV + '/auth/accsaber/callback']);
+    assert.strictEqual(q.get('code_challenge').length, 43);
+    assert(!('client_secret' in q) && !q.toString().includes('app-s3cret'), 'the secret never goes to the browser');
+    let r = await call(g, tok, '/api/act', { action: 'join', args: {} });
+    assert.strictEqual(r.code, 'acc-signin', 'no join without the AccSaber sign-in');
+    r = await call(g, tok, '/api/act', { action: 'join', args: { blId: 'a1', accId: 'a1' } });
+    assert(r.code === 'acc-signin' && !g.state.order.length, 'an ID sent by the page counts for nothing');
+    const b = await approve(g, q, 'a1');
+    assert.strictEqual(b.to.origin + b.to.pathname, SITE); assert.strictEqual(b.to.searchParams.get('clan'), 'genx', 'back to the same game');
+    r = await call(g, tok, '/api/acc/finish', { code: b.code, state: b.state });
+    assert(r.ok && r.name === 'Acca1', JSON.stringify(r));
+    assert.strictEqual(posts.at(-1).client_secret, 'app-s3cret', 'the server proves the app to AccSaber'); assert(!JSON.stringify(r).includes('app-s3cret'));
+    r = await call(g, tok, '/api/act', { action: 'join', args: {} });
+    assert(!r.error, r.error);
+    const p = g.state.players.d21;
+    assert.deepStrictEqual([p.accId, p.blId, p.name, p.avatar, p.discordId, p.checked], ['a1', '', 'Acca1', 'https://pic.test/a1.png', '21', 'acc2']);
+    assert.strictEqual(blCalls, 0, 'BeatLeader is never asked');
+    assert.strictEqual(r.accLink, 'Acca1'); assert.strictEqual(r.accLogin, true);
+    assert((g.hostMsgs || []).some((m) => /signed up/.test(m.title)), 'the host hears about the sign-up');
+    assert(!JSON.stringify([g.state, g.meta, await g.ctx.storage.get('acclink:21')]).includes('tok-'), 'no token kept');
+    r = await call(g, tok, '/api/acc/finish', { code: b.code, state: b.state });
+    assert.strictEqual(r.code, 'acc-token', 'a code only works once');
+    ok('AccSaber sign-in signs a player up with no BeatLeader and keeps no token');
+  }
+  {
+    // the sign-in only counts for the Discord player who started it
+    USERS = { a1: user('a1'), v1: user('v1') };
+    const g = await game(), attacker = await session(g, '31'), victim = await session(g, '32');
+    const b = await approve(g, await begin(g, attacker), 'v1');   // the victim opens the attacker's link and approves
+    let r = await call(g, victim, '/api/acc/finish', { code: b.code, state: b.state });
+    assert.strictEqual(r.code, 'acc-other');
+    assert(!(await g.accLinkOf('31')) && !(await g.accLinkOf('32')), 'nobody is linked');
+    // broken, expired and wrong-kind states
+    const c = await approve(g, await begin(g, attacker), 'a1');
+    for (const st of ['', 'junk', c.state.slice(0, -2) + 'xx', attacker]) assert.strictEqual((await call(g, attacker, '/api/acc/finish', { code: c.code, state: st })).code, 'acc-state', 'state: ' + st.slice(0, 12));
+    clock += 11 * 60000;
+    assert.strictEqual((await call(g, attacker, '/api/acc/finish', { code: c.code, state: c.state })).code, 'acc-state', 'expired after 10 minutes');
+    // a state is no session
+    assert.strictEqual((await call(g, c.state, '/api/act', { action: 'join' })).status, 401);
+    // cancelled, an AccSaber error, and a link nobody signed
+    const at = async (qs) => (await front.fetch(new Request(SRV + '/auth/accsaber/callback?' + qs), envFor(g))).headers.get('location');
+    const s2 = encodeURIComponent((await begin(g, attacker)).get('state')), n = quiet(g).length;
+    assert(/#aserr=cancel$/.test(await at('error=access_denied&state=' + s2))); assert.strictEqual(quiet(g).length, n, 'cancelling is not logged');
+    assert(/#aserr=error$/.test(await at('error=server_error&state=' + s2))); await new Promise((x) => setTimeout(x, 5)); assert.strictEqual(quiet(g)[0], 'acc-error');
+    assert.strictEqual(await at('code=x&state=bad'), SITE + '#aserr=expired');
+    ok('an AccSaber sign-in started by someone else, expired or forged links nobody');
+  }
+  {
+    // every way AccSaber can turn a player down has its own code in the host log
+    USERS = { a1: user('a1'), out: user('out', 'other'), none: user('none', null), a3: user('a3') };
+    const g = await game(), join = (id) => g.act(U(id), 'join', {});
+    await signIn(g, '41', 'out'); let r = await join('41');
+    assert(r.code === 'acc-clan' && /GenX Clan/.test(r.error) && !('seen' in r)); let e = g.meta.signinLog[0];
+    assert.deepStrictEqual([e.code, e.acc, e.accName, e.accClan], ['acc-clan', 'out', 'Accout', 'other']);
+    await signIn(g, '42', 'none'); assert.strictEqual((await join('42')).code, 'acc-clan', 'no clan at all');
+    USERS.none.clan = { slug: 'genx-clan' }; assert(!(await join('42')).error, 'joined the clan, no new sign-in needed');
+    await signIn(g, '43', 'a1'); assert(!(await join('43')).error);
+    await signIn(g, '44', 'a1'); r = await join('44');
+    assert.strictEqual(r.code, 'acc-taken'); assert.strictEqual(g.meta.signinLog[0].takenBy, 'Acca1');
+    assert.strictEqual((await signIn(g, '45', null)).r.code, 'acc-no-profile');
+    await signIn(g, '46', 'a3'); delete USERS.a3; assert.strictEqual((await join('46')).code, 'acc-no-profile');
+    accSays = [/users/, 503]; assert.strictEqual((await join('46')).code, 'acc-down');
+    accSays = [/oauth\/token/, 503]; assert.strictEqual((await signIn(g, '47', 'a1')).r.code, 'acc-down');
+    accSays = [/auth\/me/, 500]; assert.strictEqual((await signIn(g, '47', 'a1')).r.code, 'acc-down');
+    accSays = [/auth\/me/, 401]; assert.strictEqual((await signIn(g, '47', 'a1')).r.code, 'acc-token'); accSays = null;
+    assert(!JSON.stringify(g.meta.signinLog).includes('code' + codeN) && !JSON.stringify(g.hostMsgs).includes('203.0.113.7'), 'no code in the log, no IP in the push');
+    for (const x of g.meta.signinLog) assert(x.what !== 'Could not sign in' && x.fix && !/BeatLeader/.test(x.what + x.why + x.fix), x.code + ' has its own words');
+    // Discord rules still apply: invite-only, closed sign-ups, hosts who don't play
+    await signIn(g, '48', 'a1'); g.meta.access = { mode: 'testers', allowed: [], pending: [] };
+    assert.strictEqual((await join('48')).code, 'no-access'); g.meta.access.mode = 'open';
+    g.state.signupsClosed = true; assert.strictEqual((await join('48')).code, 'signups-closed');
+    assert.strictEqual((await call(g, await session(g, '49', 'none'), '/api/acc/start', { ret: SITE })).status, 401, 'not in a clan server: no game, no sign-in');
+    ok('AccSaber sign-in problems are logged with their own words, and the Discord rules still apply');
+  }
+  {
+    // switching accounts: fine before the start (with fresh counts), refused once the game runs
+    USERS = { a1: user('a1'), a2: user('a2') }; ACC = { daily: { a1: 50, a2: 3 }, weekly: { a1: 9, a2: 1 } };
+    const g = await game();
+    await signIn(g, '51', 'a1'); await g.act(U('51'), 'join', {}); await g.act(U('51'), 'route', { route: 'longer' });
+    await g.accRefresh({ force: true }); assert.strictEqual(g.state.players.d51.acc.cur, 50);
+    await signIn(g, '51', 'a2'); await g.act(U('51'), 'join', {});
+    const p = g.state.players.d51; assert.deepStrictEqual([p.accId, p.name, p.route], ['a2', 'Acca2', 'longer']); assert(!p.acc, 'the other account\'s counts are gone');
+    await g.act({ id: 'h', isHost: true }, 'startNow', {}); assert.strictEqual(p.acc.cur, 3);
+    ACC.daily.a2 = 4; clock += 4 * 60000; let r = await g.act(U('51'), 'verify', {});
+    assert(r.result.acc.canRoll, 'a daily on the signed-in account unlocks the roll');
+    r = (await signIn(g, '51', 'a1')).r; assert.strictEqual(r.code, 'acc-mid'); assert.strictEqual((await g.accLinkOf('51')).id, 'a2', 'the link stays');
+    await g.ctx.storage.put('acclink:51', { id: 'a1', name: 'x' }); assert.strictEqual((await g.act(U('51'), 'join', {})).code, 'acc-mid');
+    assert.strictEqual(p.accId, 'a2');
+    ok('switching AccSaber accounts works before the start and not during the game');
+  }
+  {
+    // carried over from a BeatLeader sign-up: they keep their spot until the start, then come off unless they signed in
+    USERS = { bl1: user('bl1'), bl2: user('bl2') }; ACC = { daily: { bl1: 5, bl2: 5 }, weekly: {} };
+    const g = await game({ keep: true, startsAt: clock + 2 * 3600e3 });
+    g.state.status = 'finished';
+    let r = await g.act(HOST, 'newGame', { signup: true, startsAt: clock + 2 * 3600e3 }); assert(!r.error, r.error);
+    assert(g.state.players.d1 && g.state.players.d2 && !g.state.players.d1.accId, 'both still on the list');
+    assert(!(g.hostMsgs || []).some((m) => /taken off/.test(m.title)));
+    assert(/P1, P2/.test(g.dayPost().text), 'the day-before post names them');
+    await signIn(g, '1', 'bl1'); r = await g.act(U('1'), 'join', {}); assert(!r.error, r.error);
+    assert.strictEqual(g.state.players.d1.accId, 'bl1'); assert.strictEqual(g.state.order.length, 2);
+    assert(!/P1|Accbl1/.test(g.needAccLine()) && /P2/.test(g.needAccLine()));
+    clock = g.state.startsAt; await g.catchUp();
+    assert.strictEqual(g.state.status, 'running'); assert(g.state.players.d1 && !g.state.players.d2, 'the one who never signed in is off');
+    assert(g.hostMsgs.some((m) => /1 player taken off at the start/.test(m.title) && /P2/.test(m.body)));
+    await signIn(g, '2', 'bl2'); r = await g.act(U('2'), 'join', {}); assert(!r.error && g.state.players.d2, 'and can still join');
+    // the next AccSaber game knows them already; someone who left the clan comes off
+    g.state.status = 'finished'; USERS.bl2.clan = null;
+    r = await g.act(HOST, 'newGame', { signup: true }); assert(!r.error, r.error);
+    assert.strictEqual(g.state.players.d1.checked, 'acc2', 'no second sign-in'); assert(!g.state.players.d2);
+    assert(g.meta.signinLog.some((e) => e.id === '2' && e.vet && e.code === 'acc-clan'));
+    // a game that starts right away
+    g.state.status = 'finished'; E.addPlayer(g.state, { id: 'd9', discordId: '9', name: 'P9', blId: 'bl9' });
+    r = await g.act(HOST, 'newGame', {}); assert.strictEqual(g.state.status, 'running');
+    assert(g.state.players.d1 && !g.state.players.d9 && !g.state.events.some((e) => e.pid === 'd9'));
+    ok('carried-over players keep their spot until the start and sign in with AccSaber only once');
+  }
+  {
+    // GenX going from an AccSaber game to a map game: the BeatLeader checks are the ones from before
+    USERS = { a1: user('a1'), bl1: user('bl1') }; BLDISC = { bl1: '1', bl2: '2' }; BLCLAN = { bl1: [85], bl2: [85], bl6: [85] };
+    const g = await game({ keep: true });
+    await signIn(g, '1', 'bl1'); await g.act(U('1'), 'join', {}); await signIn(g, '61', 'a1'); await g.act(U('61'), 'join', {});
+    let r = await g.act(HOST, 'settings', { patch: { accsaber: false } }); assert(!r.error, r.error);
+    assert.strictEqual(g.state.players.d1.checked, 'bl'); assert.strictEqual(g.state.players.d2.checked, 'bl');
+    assert(g.state.players.d61, 'signed in with AccSaber only: keeps the spot until the start');
+    assert.strictEqual(r.accLogin, false);
+    assert(/link BeatLeader on the game page to keep their spot: Acca1\./.test(g.needAccLine()), 'the posts name them');
+    await g.act(HOST, 'startNow', {}); assert(!g.state.players.d61 && g.state.players.d1 && g.state.players.d2, 'a map game needs BeatLeader');
+    r = await g.act(U('61'), 'join', { blId: 'bl6' }); assert.strictEqual(r.code, 'no-link', 'map join as before');
+    ok('switching to a map game goes back to the BeatLeader checks');
+  }
+  {
+    // map games ignore all of it, GenX and Beaters, with or without the AccSaber app set
+    for (const id of ['app1', '']) {
+      BLDISC = { bl3: '3' }; BLCLAN = { bl3: [85] };
+      const g = await game({ map: true, env: { ACC_CLIENT_ID: id } }), b = await game({ map: true, beaters: true, env: { ACC_CLIENT_ID: id } });
+      let r = await g.act(U('3'), 'join', {}); assert.strictEqual(r.code, 'bl-input');
+      r = await g.act(U('3'), 'join', { blId: 'bl3' }); assert(!r.error, r.error);
+      assert.deepStrictEqual([g.state.players.d3.blId, g.state.players.d3.checked, 'accId' in g.state.players.d3], ['bl3', 'bl', false]);
+      assert.strictEqual((await g.act(U('4'), 'askJoin', { blId: 'bl4' })).code, 'bl-clan');
+      r = await b.act(U('8'), 'join', { blId: 'bl8' }); assert(!r.error && !('checked' in b.state.players.d8), 'Beaters: no checks');
+      for (const x of [g, b]) { await x.act(HOST, 'startNow', {}); assert.strictEqual(x.state.order.length, 1); assert(!x.needAccLine() && (await x.getState(U('3'), -1)).accLogin === false); }
+      assert(/paste your BeatLeader profile/.test(b.pitch(false).fields.find((f) => /How to join/.test(f.name)).value));
+    }
+    // AccSaber game with no app set: the BeatLeader join, as before
+    const o = await game({ env: { ACC_CLIENT_ID: '' } }); BLDISC = { bl5: '5' }; USERS.bl5 = user('bl5');
+    const r = await o.act(U('5'), 'join', { blId: 'bl5' }); assert(!r.error && o.state.players.d5.checked === 'acc');
+    assert.strictEqual((await call(o, await session(o, '5'), '/api/acc/start', { ret: SITE })).code, 'acc-off');
+    const how = (await game()).pitch(false).fields.find((f) => /How to join/.test(f.name)).value;
+    assert(/sign in with Discord, sign in with AccSaber/.test(how) && /GenX Clan on AccSaber/.test(how) && !/BeatLeader|ask the host/.test(how), how);
+    ok('map games and the BeatLeader fallback are untouched');
+  }
+  {
+    // a sign-in counts even when the join after it never came through, or sign-ups are closed
+    USERS = { a1: user('a1'), bl1: user('bl1'), bl2: user('bl2'), bl3: user('bl3') }; ACC = { daily: { bl1: 5, a1: 70, bl2: 1 }, weekly: {} };
+    const g = await game({ keep: true });
+    await signIn(g, '1', 'a1'); await g.accRefresh({ force: true });   // P1 played as bl1 before
+    g.state.signupsClosed = true; let r = (await signIn(g, '2', 'bl2')).r;
+    assert(r.seated && g.state.players.d2.accId === 'bl2', 'already on the list: closed sign-ups let the sign-in through');
+    await signIn(g, '3', 'bl3'); assert.strictEqual((await g.act(U('3'), 'join', {})).code, 'signups-closed', 'new players still wait');
+    await g.act(HOST, 'startNow', {}); const p = g.state.players.d1;
+    assert(p && p.accId === 'a1' && g.state.players.d2 && p.acc.cur === 70, 'signed in but not joined yet: keeps the spot, counted as the account they signed in with');
+    ACC.daily.bl1 = 9; clock += 4 * 60000; r = await g.act(U('1'), 'verify', {}); assert(!r.result.acc.daily, 'the old profile\'s missions no longer count');
+    g.state.status = 'finished'; delete p.accId; r = await g.act(HOST, 'newGame', {}); assert.deepStrictEqual([g.state.status, g.state.players.d1.accId], ['running', 'a1'], 'a game that starts right away knows them too');
+    // pressing Start the next game twice while AccSaber answers starts one game
+    g.state.status = 'finished'; delete g.state.players.d1.accId; const ur = g.accUser.bind(g); g.accUser = async (id) => { await new Promise((x) => setTimeout(x, 5)); return ur(id); };
+    const two = await Promise.all([g.act(HOST, 'newGame', {}), g.act(HOST, 'newGame', {})]); assert.strictEqual(two.filter((x) => x.error).length, 1); g.accUser = ur;
+    ok('a finished sign-in keeps the spot even without the join');
+  }
+  {
+    // a switch to an account that can't play changes nothing, now or for the next game
+    USERS = { a1: user('a1'), out: user('out', 'other') }; const g = await game();
+    await signIn(g, '91', 'a1'); await g.act(U('91'), 'join', {});
+    let r = (await signIn(g, '91', 'out')).r; assert(r.code === 'acc-clan' && /still signed up as Acca1/.test(r.error), r.error);
+    accSays = [/users/, 503]; assert.strictEqual((await signIn(g, '91', 'out')).r.code, 'acc-down'); accSays = null;
+    g.state.status = 'finished'; r = await g.act(HOST, 'newGame', { signup: true });
+    assert.deepStrictEqual([g.state.players.d91.accId, g.state.players.d91.checked, (await g.accLinkOf('91')).id], ['a1', 'acc2', 'a1']);
+    // closed sign-ups: a switch goes through at once, and a stale link never changes who a listed player is
+    USERS.a2 = user('a2'); g.state.signupsClosed = true; r = (await signIn(g, '91', 'a2')).r;
+    assert.deepStrictEqual([r.seated, g.state.players.d91.accId, g.state.players.d91.name], [true, 'a2', 'Acca2']);
+    await g.ctx.storage.put('acclink:91', { id: 'out', name: 'x' }); g.state.status = 'finished'; await g.act(HOST, 'newGame', { signup: true });
+    assert.strictEqual(g.state.players.d91.accId, 'a2');
+    // carried over with a profile outside the clan: refused, not linked, and off at the start
+    E.addPlayer(g.state, { id: 'd92', discordId: '92', name: 'P92', blId: 'bl92' }); r = (await signIn(g, '92', 'out')).r;
+    assert(r.code === 'acc-clan' && !/still signed up/.test(r.error)); await g.ctx.storage.put('acclink:92', { id: 'out', name: 'x' });
+    await g.act(HOST, 'startNow', {}); assert(!g.state.players.d92 && g.state.players.d91, 'a stored link outside the clan keeps no spot');
+    ok('a failed account switch keeps the good one');
+  }
+  {
+    // things that change while AccSaber answers
+    USERS = { a1: user('a1'), a2: user('a2') };
+    const g = await game(); await signIn(g, '71', 'a1'); await signIn(g, '72', 'a1');
+    const both = await Promise.all([g.act(U('71'), 'join', {}), g.act(U('72'), 'join', {})]);
+    assert.deepStrictEqual([both.filter((x) => x.error).map((x) => x.code), g.state.order.length], [['acc-taken'], 1], 'one profile, one token');
+    const who = g.state.order[0].slice(1);
+    const real = g.accUser.bind(g); g.accUser = async (id) => { const u = await real(id); E.startGame(g.state, clock); return u; };
+    assert.strictEqual((await signIn(g, who, 'a2')).r.code, 'acc-changed', 'the start beat the switch'); assert.strictEqual((await g.accLinkOf(who)).id, 'a1'); g.accUser = real;
+    assert.strictEqual(g.state.players['d' + who].accId, 'a1');
+    // signing in during the check of an old link: the new sign-in stands
+    for (const how of ['accVet', 'dropUnlinked']) {
+      const k = await game({ keep: true }); USERS.out = user('out', how === 'accVet' ? 'other' : 'genx-clan'); USERS.a3 = user('a3');
+      await k.ctx.storage.put('acclink:1', { id: 'out', name: 'x' }); const kr = k.accUser.bind(k); let once = true;
+      k.accUser = async (id) => { if (id === 'out' && once) { once = false; assert((await signIn(k, '1', 'a3')).r.seated); } return kr(id); };
+      await k[how](); assert(k.state.players.d1 && k.state.players.d1.accId === 'a3', how);
+    }
+    // running since before the sign-in: the BeatLeader player already in the game holds that profile
+    const h = await game({ keep: true }); USERS.bl1 = user('bl1'); E.startGame(h.state, clock); await signIn(h, '77', 'bl1');
+    assert.strictEqual((await h.act(U('77'), 'join', {})).code, 'acc-taken');
+    ok('joins that race each other or the start stay one profile per token');
+  }
+  {
+    // the finish step stays quiet in games that don't use it; the host sees who sent a link; long name lists fit in a post
+    const m = await game({ map: true }), tm = await session(m, '31');
+    assert.strictEqual((await call(m, tm, '/api/acc/finish', { state: 'junk' })).code, 'acc-off'); assert.strictEqual((await call(m, tm, '/api/acc/start', { ret: SITE })).code, 'acc-off');
+    assert(!(m.meta.signinLog || []).length && !(m.hostMsgs || []).length);
+    const g = await game(), t1 = await session(g, '31'), t2 = await session(g, '32'), b = await approve(g, await begin(g, t1), null);
+    await call(g, t2, '/api/acc/finish', { code: b.code, state: b.state }); await new Promise((x) => setTimeout(x, 5));
+    assert.strictEqual(g.meta.signinLog[0].from, '31'); assert((await call(g, t1, '/api/acc/start', { ret: 'blob:' + SITE })).error);
+    for (let i = 0; i < 30; i++) E.addPlayer(g.state, { id: 'd8' + i, discordId: '8' + i, name: '[x](https://evil.test)' + '~'.repeat(40), blId: 'z' + i });
+    g.state.startsAt = clock + 3600e3; for (const p of [g.dayPost(), g.hourPost()]) assert(p.text.length < 1500 && !/\]\(/.test(p.text) && /and \d+ more/.test(p.text));
+    // requests to the host from before a mode switch wait out of sight, and a host's own join tells nobody
+    g.meta.joinAsks = [{ id: '5', game: g.state.id }]; assert.strictEqual(g.joinAsks().length, 0); assert(/AccSaber/.test((await g.act(U('5'), 'askJoin', { blId: 'bl5' })).error));
+    ok('no noise from map games, the sender of a bad link is logged, and posts stay short');
+  }
+  globalThis.fetch = base;
+}
 console.log('worker timing tests passed');

@@ -66,15 +66,18 @@
     if (lifeLeft(p) < 1) return { ok: false, code: 'no-lifeline', reason: 'You have no lifelines left. Finish both dailies in one day to earn one back.' };
     return { ok: true };
   }
-  // New mission counts from AccSaber. counts: { blId: { d, w } }. known: { d, w } says whether the
+  // The player's AccSaber ID. It comes from their AccSaber sign-in; games from before that (Dec 2026) used the
+  // BeatLeader ID, which is the same number on AccSaber.
+  function accIdOf(p) { return (p && (p.accId || p.blId)) || ''; }
+  // New mission counts from AccSaber. counts: { AccSaber ID: { d, w } }. known: { d, w } says whether the
   // whole list was read for that pool, so a player missing from it has done none. rebase: this read
   // was taken right at the reset, so today's count starts from it.
   // clanWant: the AccSaber clan players must be in (a slug); someone seen outside it is paused until they're back.
   function accUpdate(s, counts, at, known, rebase, clanWant) {
     var wk = accWeek(at), changed = false;
     s.order.forEach(function (pid) {
-      var p = s.players[pid]; if (!p || !p.blId || p.finished) return;
-      var c = counts[p.blId] || {}, a = p.acc || (p.acc = {});
+      var p = s.players[pid], aid = accIdOf(p); if (!p || !aid || p.finished) return;
+      var c = counts[aid] || {}, a = p.acc || (p.acc = {});
       if (clanWant && c.c !== undefined && !p.clanOk) {   // clanOk: the host let them play anyway
         var inClan = c.c === clanWant;
         if (!inClan && !p.paused) { p.paused = 'clan'; changed = true; if (s.status === 'running') emit(s, p, { t: 'paused' }); }
@@ -192,7 +195,7 @@
   function addPlayer(s, info) {
     if (s.players[info.id]) {
       var p0 = s.players[info.id];
-      ['name', 'avatar', 'blId', 'color', 'bot', 'discordId'].forEach(function (k) { if (info[k] != null) p0[k] = info[k]; });
+      ['name', 'avatar', 'blId', 'accId', 'color', 'bot', 'discordId'].forEach(function (k) { if (info[k] != null) p0[k] = info[k]; });
       return p0;
     }
     var p = {
@@ -201,6 +204,7 @@
       route: null, pos: -1, tasks: [], skip: 0, skippedDay: 0, rolledDay: 0, extraRoll: false, shield: false,
       claims: [], finished: null, rolls: 0, joinedAt: now()
     };
+    if (info.accId) p.accId = info.accId;   // AccSaber games only
     s.players[p.id] = p; s.order.push(p.id);
     emit(s, p, { t: 'join' });
     return p;
@@ -1227,7 +1231,7 @@
 
   var E = {
     VERSION: VERSION, makeUpShortDay: makeUpShortDay, swapMaps: swapMaps, DEFAULTS: DEFAULTS,
-    createGame: createGame, swapCards: swapCards, sameCards: sameCards, addPlayer: addPlayer, removePlayer: removePlayer, clearPlayers: clearPlayers, react: react, reactor: reactor, REACTIONS: REACTIONS, LEGACY_REACTIONS: LEGACY_REACTIONS, signupsOpen: signupsOpen, isHidden: isHidden, hide: hide, reveal: reveal, chooseRoute: chooseRoute,
+    createGame: createGame, swapCards: swapCards, sameCards: sameCards, addPlayer: addPlayer, accIdOf: accIdOf, removePlayer: removePlayer, clearPlayers: clearPlayers, react: react, reactor: reactor, REACTIONS: REACTIONS, LEGACY_REACTIONS: LEGACY_REACTIONS, signupsOpen: signupsOpen, isHidden: isHidden, hide: hide, reveal: reveal, chooseRoute: chooseRoute,
     canRoll: canRoll, swapRepeats: swapRepeats, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate,
     completeTask: completeTask, claimTask: claimTask, rejectClaim: rejectClaim, matchScores: matchScores, improveClears: improveClears, diffLabel: diffLabel, fillModes: fillModes, assumeStandard: assumeStandard,
     setPosition: setPosition, hostCard: hostCard, resetPlayer: resetPlayer,

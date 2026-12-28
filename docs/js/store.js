@@ -298,6 +298,16 @@
     if (m) { setToken(decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); }
   }
 
+  // Back from AccSaber's sign-in: #ascode=...&asstate=... (or #aserr=...). Read once and taken out of the address; the
+  // page finishes it with the player's own session once the game has loaded (LiveStore.accFinish).
+  var accBack = null;
+  function takeAccFromHash() {
+    var q = new URLSearchParams(location.hash.slice(1)), code = q.get('ascode'), err = q.get('aserr');
+    if (!code && !err) return;
+    accBack = err ? { err: err } : { code: code, state: q.get('asstate') || '' };
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
   // Each clan Discord server has its own game. The page remembers which one you opened last;
   // a ?clan= link (from a notification or a Discord post) picks one directly.
   var CLAN_KEY = 'cg.clan';
@@ -346,6 +356,15 @@
   };
   // The game the page is on goes along, so a sign-in problem is filed under it in Host tools.
   LiveStore.prototype.loginUrl = function () { var c = this.clan || savedClan(); return this.api + '/auth/login?return=' + encodeURIComponent(location.origin + location.pathname) + (c ? '&clan=' + encodeURIComponent(c) : ''); };
+  // AccSaber sign-in (AccSaber games): the server makes the address for the player it knows from this session.
+  LiveStore.prototype.accStart = function () {
+    return this.post('/api/acc/start', { ret: location.origin + location.pathname }).then(function (r) { location.assign(r.url); });
+  };
+  LiveStore.prototype.accTake = function () { var b = accBack; accBack = null; return b; };
+  LiveStore.prototype.accFinish = function (b) {
+    var self = this;
+    return this.post('/api/acc/finish', { code: b.code, state: b.state }).then(function (r) { self.accLink = r.name || ''; return r; });
+  };
   LiveStore.prototype.logout = function () { setToken(''); location.reload(); };
   LiveStore.prototype.load = function () {
     var self = this;
@@ -424,6 +443,8 @@
     if (r.chat !== undefined) this.chat = r.chat;
     if (r.acc !== undefined) this.accRead = r.acc;   // AccSaber games: last read, next read, down since (the line under Check my missions)
     if (r.accClan !== undefined) this.accClan = r.accClan;
+    if (r.accLogin !== undefined) this.accLogin = !!r.accLogin;   // this game signs players up with AccSaber
+    if (r.accLink !== undefined) this.accLink = r.accLink || '';   // the AccSaber player this Discord account signed in as
     if (r.accClanSlug !== undefined) this.accClanSlug = r.accClanSlug;
     if (r.undo !== undefined) this.undo = r.undo;
     if (r.hostOut !== undefined) this.hostOut = r.hostOut;
@@ -478,6 +499,7 @@
     if (isLocal() && (!api || q.get('demo') === '1')) return Promise.resolve(new DemoStore());
     if (!api) return Promise.resolve(new Gate('closed'));
     if (/^#(noclan|noservers)$/.test(location.hash)) { var why = location.hash.slice(1); history.replaceState(null, '', location.pathname + location.search); return Promise.resolve(new Gate(why, api)); }
+    takeAccFromHash();
     takeTokenFromHash();
     var t = token(), want = takeClanFromUrl() || savedClan();
     return fetch(api.replace(/\/+$/, '') + withClan('/api/config', want), { headers: t ? { authorization: 'Bearer ' + t } : {} })

@@ -7,6 +7,7 @@
  *   - Discord sign-in (so a roll can only be made by its own player)
  *   - rolls on the server with crypto randomness
  *   - BeatLeader checks on the server (no relay needed here)
+ *   - AccSaber sign-in for AccSaber games (proves which AccSaber player someone is)
  *   - the day turns over by itself at the cutoff, and open maps get re-checked every 15 minutes
  *   - hosts can get push notifications when someone is waiting to get in or asks for a run approval
  *
@@ -46,6 +47,7 @@ function coded(msg, code) { const e = new Error(msg); e.code = code; return e; }
 //   the Discord step:  discord-error, discord-token, discord-profile, discord-servers, no-clan-server, server-error
 //   the join checks:   no-access, signups-closed, game-over, bl-input, bl-notfound, bl-down, no-link, other-discord,
 //                      bl-clan, acc-down, acc-no-profile, acc-clan, profile-taken
+//   the AccSaber step: acc-error, acc-token, acc-state, acc-other, acc-mid, acc-taken
 // what: a short phrase for the push and the log's headline. why: what went wrong. fix: what the player does about it ('' when only the host can help).
 function signinText(code, x = {}) {
   const bl = x.blClan || 'the clan', acc = x.accClan || 'the clan', err = x.err ? ' (' + x.err + ')' : '';
@@ -65,10 +67,16 @@ function signinText(code, x = {}) {
     case 'no-link': return { what: 'No Discord linked on BeatLeader', why: "Their BeatLeader profile has no Discord account linked, so the game can't tell the profile is theirs.", fix: 'Link Discord on BeatLeader (beatleader.com, Settings, Socials) and join again. Or they can press Ask the host instead, and you let them in from Needs you.' };
     case 'other-discord': return { what: 'BeatLeader is linked to a different Discord', why: 'Their BeatLeader profile is linked to a different Discord account than the one they signed in with.', fix: 'Sign in with the Discord account that is linked on BeatLeader, or link this one instead. The host cannot let them in with this profile.' };
     case 'bl-clan': return { what: 'Not in ' + bl + ' on BeatLeader', why: 'This game needs the ' + bl + ' clan on BeatLeader and their profile does not have it.', fix: 'Add ' + bl + ' as one of their clans on beatleader.com, then join again.' };
-    case 'acc-down': return { what: 'AccSaber did not answer', why: 'AccSaber could not be reached for the clan check.', fix: 'Try again in a minute.' };
-    case 'acc-no-profile': return { what: 'No AccSaber profile', why: 'AccSaber has no profile for their BeatLeader account yet.', fix: 'Set up their profile on accsaber.com, then join again.' };
+    case 'acc-down': return { what: 'AccSaber did not answer', why: 'AccSaber could not be reached when they tried to join.', fix: 'Try again in a minute.' };
+    case 'acc-no-profile': return { what: 'No AccSaber profile', why: 'AccSaber has no player profile for their account yet.', fix: 'Set up their profile on accsaber.com, then join again.' };
     case 'acc-clan': return { what: 'Not in the ' + acc + ' on AccSaber', why: 'This game needs the ' + acc + ' on AccSaber and their AccSaber profile is in a different clan or none.', fix: 'Join the clan on accsaber.com, then join again.' };
     case 'profile-taken': return { what: 'BeatLeader profile already in the game', why: 'That BeatLeader profile is already signed up under another Discord account.', fix: 'Sign in with the Discord account that signed up with it. If it is a second account of theirs, remove the old sign-up in the Players tab.' };
+    case 'acc-error': return { what: 'AccSaber stopped the sign-in' + err, why: 'AccSaber sent the player back with an error before the sign-in finished' + err + '.', fix: 'Press Sign in with AccSaber again. If it keeps happening to different people, check the AccSaber app settings.' };
+    case 'acc-token': return { what: 'AccSaber would not finish the sign-in', why: 'AccSaber refused to trade the sign-in code. This usually means the page was reloaded, so the code was already used. If it happens to everyone, the AccSaber app ID, secret or redirect address is wrong.', fix: 'Press Sign in with AccSaber again.' };
+    case 'acc-state': return { what: 'AccSaber sign-in expired', why: 'They took longer than 10 minutes on the AccSaber page, or opened an old sign-in link.', fix: 'Press Sign in with AccSaber again.' };
+    case 'acc-other': return { what: 'AccSaber sign-in started by someone else', why: 'The AccSaber sign-in they finished was started from a different Discord account, so it was not linked to anyone. Someone may have sent them their own sign-in link.', fix: 'Press Sign in with AccSaber on the game page while signed in with their own Discord.' };
+    case 'acc-mid': return { what: 'Tried to switch AccSaber accounts mid-game', why: 'They are already playing this game with a different AccSaber account, and switching would mix up their mission counts.', fix: 'They can switch before the next game starts.' };
+    case 'acc-taken': return { what: 'AccSaber profile already in the game', why: 'That AccSaber profile is already signed up under another Discord account.', fix: 'Sign in with the Discord account that signed up with it. If it is a second account of theirs, remove the old sign-up in the Players tab.' };
     default: return { what: 'Could not sign in', why: 'The game server turned them away.', fix: '' };
   }
 }
@@ -103,7 +111,7 @@ function netOf(req) {
   };
 }
 // Join errors worth logging for the host: the ones the player can fix, or the host may want to know about.
-const SIGNIN_JOIN_CODES = new Set(['no-access', 'signups-closed', 'game-over', 'bl-input', 'bl-notfound', 'bl-down', 'no-link', 'other-discord', 'bl-clan', 'acc-down', 'acc-no-profile', 'acc-clan', 'profile-taken']);
+const SIGNIN_JOIN_CODES = new Set(['no-access', 'signups-closed', 'game-over', 'bl-input', 'bl-notfound', 'bl-down', 'no-link', 'other-discord', 'bl-clan', 'acc-down', 'acc-no-profile', 'acc-clan', 'profile-taken', 'acc-mid', 'acc-taken']);
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -296,6 +304,63 @@ async function authCallback(env, req, url, ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// AccSaber sign-in, for AccSaber games: a signed-in Discord player proves which AccSaber player they are. AccSaber's
+// login uses PKCE, plus the app's secret (ACC_CLIENT_SECRET, a Worker secret) when the app has one. Steps:
+//   1. The page asks /api/acc/start, as the Discord player it's signed in as, for AccSaber's address.
+//   2. AccSaber sends the browser to /auth/accsaber/callback, which only hands the code back to the page.
+//   3. The page sends the code to /api/acc/finish with its own Discord session. The state says who started the sign-in,
+//      and it has to be the same player: someone tricked into opening another player's sign-in link never gets linked to them.
+// The code is worthless without the PKCE key (made from SESSION_SECRET, never sent to the browser). The access token is
+// used once, to ask AccSaber who the player is, and then thrown away. Codes and tokens are never stored or logged.
+const ACC_AUTH = 'https://accsaber.com/oauth/authorize';
+const accApi = (env) => env.ACC_API || 'https://api.accsaber.com';
+const accClientId = (env) => String((env && env.ACC_CLIENT_ID) || '').trim();
+const accRedirect = (url) => url.origin + '/auth/accsaber/callback';
+const accVerifier = (env, st) => hmac(env.SESSION_SECRET, 'accsaber-pkce|' + st.d + '|' + st.n);
+async function accStart(env, req, url, user, body) {
+  if (!accClientId(env)) return { error: 'AccSaber sign-in is not set up yet.', code: 'acc-off' };
+  if (!await gameStub(env, user.clan).accOn(user)) return { error: 'This game doesn\'t use AccSaber sign-in.', code: 'acc-off' };
+  let ret = null; try { ret = new URL(String(body.ret || env.GAME_PAGE || '')); } catch { /* bad url */ }
+  if (!ret || !/^https?:$/.test(ret.protocol) || !origins(env).includes(ret.origin)) return { error: 'That return address is not allowed.' };
+  const st = { k: 'acc', d: user.id, c: user.clan.id, r: ret.origin + ret.pathname, n: crypto.randomUUID(), exp: Date.now() + 10 * 60 * 1000 };
+  const challenge = b64u(await crypto.subtle.digest('SHA-256', enc.encode(await accVerifier(env, st))));
+  const q = new URLSearchParams({ client_id: accClientId(env), redirect_uri: accRedirect(url), response_type: 'code', scope: 'identify', state: await sign(env, st), code_challenge: challenge, code_challenge_method: 'S256' });
+  return { url: ACC_AUTH + '?' + q };
+}
+async function accCallback(env, req, url, ctx) {
+  const raw = url.searchParams.get('state') || '', st = await verify(env, raw);
+  if (!st || st.k !== 'acc') return Response.redirect((env.GAME_PAGE || url.origin + '/') + '#aserr=expired', 302);
+  const back = (hash) => Response.redirect(st.r + '?clan=' + encodeURIComponent(st.c) + '#' + hash, 302);
+  const code = url.searchParams.get('code');
+  if (code) return back('ascode=' + encodeURIComponent(code) + '&asstate=' + encodeURIComponent(raw));
+  // Cancelling on AccSaber's page is the player's choice, not a failure. Any other error is.
+  const ae = plainErr(url.searchParams.get('error'), 40);
+  if (!ae || ae === 'access_denied') return back('aserr=cancel');
+  await reportSignin(env, ctx, { ...netOf(req), id: st.d, code: 'acc-error', clan: st.c, err: ae });
+  return back('aserr=error');
+}
+async function accFinish(env, req, url, ctx, user, body) {
+  if (!accClientId(env) || !await gameStub(env, user.clan).accOn(user)) return { error: 'This game doesn\'t use AccSaber sign-in.', code: 'acc-off' };
+  const fail = async (code, error, more) => { await reportSignin(env, ctx, { ...netOf(req), id: user.id, name: user.name, handle: user.handle, code, clan: user.clan.id, ...more }); return { error, code }; };
+  const st = await verify(env, String(body.state || ''));
+  if (!st || st.k !== 'acc' || st.c !== user.clan.id) return fail('acc-state', 'That AccSaber sign-in expired. Try again.');
+  if (st.d !== user.id) return fail('acc-other', 'That AccSaber sign-in was started from a different Discord account, so nothing was linked. Start it from this page to use yours.', { from: st.d });
+  const down = () => fail('acc-down', "AccSaber didn't answer. Try again in a minute.");
+  const ask = (path, init) => fetch(accApi(env) + path, { ...init, headers: { 'user-agent': 'ChestersEscape', accept: 'application/json', ...init.headers } }).catch(() => null);
+  const busy = (r) => !r || r.status === 429 || r.status >= 500;
+  // Form fields only: AccSaber answers a JSON body with a 500.
+  const t = await ask('/v1/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: String(body.code || '').slice(0, 2000), redirect_uri: accRedirect(url), client_id: accClientId(env), ...(env.ACC_CLIENT_SECRET ? { client_secret: String(env.ACC_CLIENT_SECRET).trim() } : {}), code_verifier: await accVerifier(env, st) }).toString() });
+  if (busy(t)) return down();
+  const tok = t.ok ? await t.json().catch(() => null) : null;
+  if (!tok || !tok.access_token) return fail('acc-token', "AccSaber wouldn't finish the sign-in. Try again.");
+  const m = await ask('/v1/auth/me', { headers: { authorization: 'Bearer ' + tok.access_token } });
+  if (busy(m)) return down();
+  const me = m.ok ? await m.json().catch(() => null) : null, p = (me && me.player) || {}, id = p.id == null ? '' : String(p.id);
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return fail(m.ok ? 'acc-no-profile' : 'acc-token', m.ok ? 'There is no AccSaber player profile for that account yet. Set one up on accsaber.com, then try again.' : "AccSaber wouldn't finish the sign-in. Try again.");
+  return await gameStub(env, user.clan).accLinked(user, { id, name: cleanText(p.name, 60) }, netOf(req));
+}
+
+// ---------------------------------------------------------------------------
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -308,6 +373,7 @@ export default {
       }
       if (url.pathname === '/auth/login') return await authLogin(env, req, url);
       if (url.pathname === '/auth/callback') return await authCallback(env, req, url, ctx);
+      if (url.pathname === '/auth/accsaber/callback') return await accCallback(env, req, url, ctx);
       if (url.pathname === '/dev/login' && env.DEV_LOGIN === '1') {
         // Local testing only: wrangler dev --var DEV_LOGIN:1
         const id = url.searchParams.get('id') || 'dev'; const name = url.searchParams.get('name') || 'Dev player';
@@ -348,6 +414,13 @@ export default {
       if (url.pathname === '/api/host/signins' && req.method === 'GET') {
         if (!user || !user.isHost) return json(env, req, { error: 'Only the host can see this.' }, 403);
         return json(env, req, await gameStub(env, user.clan).signinLog(user));
+      }
+      // AccSaber sign-in (AccSaber games): start it, then link the player it came back with.
+      if ((url.pathname === '/api/acc/start' || url.pathname === '/api/acc/finish') && req.method === 'POST') {
+        if (!user) return json(env, req, { error: 'Sign in with Discord first.', code: 'auth' }, 401);
+        const body = await req.json().catch(() => null) || {};
+        const r = url.pathname === '/api/acc/start' ? await accStart(env, req, url, user, body) : await accFinish(env, req, url, ctx, user, body);
+        return json(env, req, r, r.error ? 400 : 200);
       }
       // The popups a player has already seen, kept on their account so another device doesn't show them again.
       if (url.pathname === '/api/seen' && req.method === 'POST') {
@@ -735,9 +808,10 @@ export class Game extends DurableObject {
     } else {
       const r = this.routeSplit().routes.map((x) => x.name.replace(/ route$/i, '')).join(' or ');
       const rule = this.joinRule(), ask = ' Rather not link it? The join screen lets you ask the host instead.';
-      const need = rule === 'acc' ? ` You need to be in the ${this.clan().accClanName} on AccSaber, with this Discord linked on BeatLeader.` + ask
+      const accIn = rule === 'acc2', accClan = accIn && this.clan().accClan ? ` You need to be in the ${this.clan().accClanName} on AccSaber.` : '';
+      const need = accIn ? accClan : rule === 'acc' ? ` You need to be in the ${this.clan().accClanName} on AccSaber, with this Discord linked on BeatLeader.` + ask
         : rule === 'bl' ? ` You need ${this.clan().blClanName} as one of your clans on BeatLeader, with this Discord linked there.` + ask : '';
-      fields.push({ name: '📝 How to join', value: `Open the game, sign in with Discord, paste your BeatLeader profile and pick the ${r} route.` + need, inline: false });
+      fields.push({ name: '📝 How to join', value: `Open the game, sign in with Discord, ${accIn ? 'sign in with AccSaber' : 'paste your BeatLeader profile'} and pick the ${r} route.` + need, inline: false });
     }
     const card = this.card('Join ' + s.title, {
       description: (t.tagline ? t.tagline + ' ' : '') + (E.isAcc(s) ? `Finish an AccSaber daily mission to unlock your d4 roll each day. Your first weekly mission each AccSaber week saves a bonus roll you can use on any day you're not sitting out. Dailies too hard? Everyone gets ${E.LIFELINES} lifelines to roll without one.` : 'Roll a d4 once a day and play the map you land on.') + ' Cards, shortcuts and setbacks along the way. First three to the ' + (t.goal || 'exit') + ' take the podium' + (s.settings.oneFinishPerDay !== false ? `, and only one player can ${C.finishWords(t).verb} a day until it fills.` : '.') + (s.settings.exactFinish ? ' You need the exact roll to get out.' : ''),
@@ -763,7 +837,19 @@ export class Game extends DurableObject {
   dayPost() {
     const s = this.state, n = s.order.length;
     const call = this.theme().look === 'thanksgiving' ? 'Grab a seat at the table before the first roll.' : 'Join and pick your route before the first roll.';
-    return { text: `${this.icon()} **${md(s.title)} starts <t:${sec(s.startsAt)}:R>!** ` + (n ? this.who(n) + ' already in. ' : '') + call, card: this.pitch(true) };
+    return { text: `${this.icon()} **${md(s.title)} starts <t:${sec(s.startsAt)}:R>!** ` + (n ? this.who(n) + ' already in. ' : '') + call + this.needAccLine(), card: this.pitch(true) };
+  }
+  // Who is on the list (carried over from a game of the other kind) without this game's sign-in: AccSaber, or BeatLeader
+  // for someone who only ever signed in with AccSaber. They
+  // come off at the start, so the day-before and one-hour posts name them.
+  needAccLine() {
+    const s = this.state, w = s.order.filter((id) => this.unlinked(s.players[id])).map((id) => md(String(s.players[id].name).replace(/[[\]()]/g, '')));
+    if (!w.length) return '';
+    // Discord turns down posts over 2,000 characters, so a long list is cut.
+    let k = 0, names = '';
+    while (k < w.length && (names + w[k]).length < 800) names += (k ? ', ' : '') + w[k++];
+    if (k < w.length) names += ' and ' + (w.length - k) + ' more';
+    return `\n⚠️ Still need to ${this.accSignin() ? 'sign in with AccSaber' : 'link BeatLeader'} on the game page to keep their spot: ${names}.`;
   }
   // An hour before: last call, and how the routes split.
   hourPost() {
@@ -771,7 +857,7 @@ export class Game extends DurableObject {
     const fields = sp.routes.map((r, i) => ({ name: this.routeIcon(i) + ' ' + r.name, value: plural(r.n, 'player'), inline: true }));
     if (sp.none) fields.push({ name: '🤔 No route yet', value: plural(sp.none, 'player'), inline: true });
     return {
-      text: `⏰ **${md(s.title)} starts <t:${sec(s.startsAt)}:R>!** ` + (n ? this.who(n) + ' in. Last call to sign up.' : 'Nobody has signed up yet. Be the first!'),
+      text: `⏰ **${md(s.title)} starts <t:${sec(s.startsAt)}:R>!** ` + (n ? this.who(n) + ' in. Last call to sign up.' : 'Nobody has signed up yet. Be the first!') + this.needAccLine(),
       card: this.card('Join ' + s.title, { description: `The first roll unlocks at <t:${sec(s.startsAt)}:t>.`, fields })
     };
   }
@@ -1171,6 +1257,7 @@ export class Game extends DurableObject {
     const out = { state: E.publicState(s), me, canPlay, isHost: !!user.isHost, user: { id: user.id, name: user.name, avatar: user.avatar }, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), chat };
     out.accClan = this.accClanWant() ? this.clan().accClanName : '';
     out.accClanSlug = this.accClanWant();   // the Missions button opens this clan's missions tab
+    out.accLogin = this.accSignin(); out.accLink = await this.accLinkName(user);   // the join panel's Sign in with AccSaber
     out.acc = acc;
     out.asked = this.joinAsks().some((x) => x.id === String(user.id));
     if (seen) out.seen = seen;
@@ -1252,7 +1339,9 @@ export class Game extends DurableObject {
       switch (action) {
         case 'join': {
           if (user.isHost && this.hostOut(user)) return { error: "You're hosting this game, not playing. Switch that off in Host tools to join." };
-          if (!E.signupsOpen(s)) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
+          // Closed sign-ups don't stop someone already on the list from adding the sign-in this game needs.
+          if (!E.signupsOpen(s) && !(s.players[pid] && this.unlinked(s.players[pid]))) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
+          if (this.accSignin()) { result = await this.accJoin(user, pid); if (result.error) return result; break; }   // AccSaber games: no BeatLeader
           const bl = await this.blPlayer(a.blId);
           // A game with join checks: the BeatLeader profile must carry this Discord account, and pass the clan check.
           if (this.joinRule()) { const bad = this.linkErr(bl, user) || await this.clanErr(bl); if (bad) return { ...bad, seen: { ...bad.seen, profile: bl } }; }
@@ -1264,15 +1353,13 @@ export class Game extends DurableObject {
           result = { pid };
           if (this.meta.joinAsks) this.meta.joinAsks = this.meta.joinAsks.filter((x) => x.id !== String(user.id));   // linked after all
           // Hosts hear about each new sign-up (not their own, and not someone just relinking a profile).
-          if (isNew && !user.isHost) {
-            const n = s.order.length, who = s.players[pid].name;
-            await this.notifyHosts({ title: who + ' signed up', body: n + (n === 1 ? ' player is' : ' players are') + ' in ' + s.title + (s.status === 'signup' ? ' so far.' : ' now.'), tag: 'join-' + pid });
-          }
+          if (isNew && !user.isHost) await this.tellSignup(pid);
           break;
         }
         // No Discord on their BeatLeader profile and they'd rather not add it: the host checks it's them and lets them in.
         // The clan check still runs. A profile linked to a different Discord account can't ask.
         case 'askJoin': {
+          if (this.accSignin()) return { error: 'This game uses AccSaber sign-in now. Press Sign in with AccSaber to join.' };
           if (!this.joinRule()) return { error: 'This game has no join checks, so you can just join.' };
           if (!E.signupsOpen(s)) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
           if (s.players[pid]) return { error: "You're already in this game." };
@@ -1394,16 +1481,22 @@ export class Game extends DurableObject {
           const board = a.board ? { ...a.board, custom: true } : C.boardFor(mapSetFor(this.clan(), themeId), themeId, s.settings.accsaber);
           const probs = E.checkBoard(board);
           if (probs.length) return { error: probs[0] };
-          const keep = s.order.map((id) => s.players[id]);
+          let keep = s.order.map((id) => s.players[id]);
           const startsAt = Number(a.startsAt) > Date.now() + 60000 ? Number(a.startsAt) : null;
           const endsAt = Number(a.endsAt) > (startsAt || Date.now()) + 3600000 ? Number(a.endsAt) : null;
           const revealAt = a.hide && Number(a.revealAt) > Date.now() + 60000 ? Number(a.revealAt) : null;
           if (revealAt && startsAt && revealAt >= startsAt) return { error: 'The reveal has to come before the start time.' };
+          if (!(startsAt || a.signup || a.hide)) await this.adoptLinks(keep);   // starts right away: who signed in with AccSaber before
+          if (this.state !== s) return { error: 'The next game was already set up.' };   // pressed twice while AccSaber answered
           this.state = E.createGame({ board, cards: C.cardsFor(themeId), themeId, title: C.gameTitle(themeId, board), settings: s.settings, rng, status: startsAt || a.signup || a.hide ? 'signup' : 'running', startsAt, endsAt });
           if (a.hide) E.hide(this.state, true, revealAt);
-          keep.forEach((p) => { E.addPlayer(this.state, { id: p.id, discordId: p.discordId, name: p.name, avatar: p.avatar, blId: p.blId }); if (p.manual) this.state.players[p.id].manual = true; });
+          // A game that starts right away has no sign-ups left to wait for: whoever lacks its sign-in isn't carried over.
+          let out = [];
+          if (this.state.status === 'running') { out = keep.filter((p) => this.unlinked(p)); keep = keep.filter((p) => !out.includes(p)); }
+          keep.forEach((p) => { E.addPlayer(this.state, { id: p.id, discordId: p.discordId, name: p.name, avatar: p.avatar, blId: p.blId, ...(p.accId ? { accId: p.accId } : {}) }); if (p.manual) this.state.players[p.id].manual = true; });
           this.meta.nextCutoff = startsAt || a.signup || a.hide ? null : E.nextCutoff(this.state.settings);
           if (this.meta.feed) this.meta.feed.game = null;   // a new game: its sign-up post can go out
+          await this.tellUnlinked(out);
           await this.accVet();   // carried-over players get this game's join checks
           break;
         }
@@ -1446,6 +1539,7 @@ export class Game extends DurableObject {
         }
         case 'startNow': {
           if (s.status !== 'signup') return { error: 'The game has already started.' };
+          await this.dropUnlinked();
           if (E.isAcc(s)) await this.accRefresh({ force: true }).catch(() => false);   // day 1 counts from here
           if (!E.startGame(s, Date.now())) return { error: 'The game has already started.' };
           this.meta.nextCutoff = E.nextCutoff(s.settings);
@@ -1527,7 +1621,7 @@ export class Game extends DurableObject {
     if (snap) await this.pushUndo(snap, user);
     await this.save();
     if (this.state.players[pid] && !this.invisible(user)) this.seen(pid);
-    const out = { result, state: E.publicState(this.state), me: this.state.players[pid] ? pid : null, canPlay: true, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), asked: this.joinAsks().some((x) => x.id === String(user.id)), acc: await this.accReadInfo() };
+    const out = { result, state: E.publicState(this.state), me: this.state.players[pid] ? pid : null, canPlay: true, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), asked: this.joinAsks().some((x) => x.id === String(user.id)), accLogin: this.accSignin(), accLink: await this.accLinkName(user), acc: await this.accReadInfo() };
     if (user.isHost) { out.joinAsks = this.joinAsks(); out.access = this.access(); out.discord = this.discordInfo(); out.undo = this.undoInfo(); out.hostOut = this.hostOut(user); out.invisible = this.invisible(user); }
     return out;
   }
@@ -1694,7 +1788,9 @@ export class Game extends DurableObject {
       if (pf.discord) { entry.blDiscord = String(pf.discord).replace(/\D/g, '').slice(0, 30); if (pf.discordName) entry.blDiscordName = cleanText(pf.discordName, 40); }
       if (Array.isArray(pf.clanTags)) entry.blClans = pf.clanTags.slice(0, 12).map((x) => cleanText(x, 16)).filter(Boolean);
     }
+    if (e.acc && e.acc.id) { entry.acc = String(e.acc.id).slice(0, 40); entry.accName = cleanText(e.acc.name, 60) || entry.acc; }   // the AccSaber player they signed in as
     if (typeof e.accClan === 'string') entry.accClan = cleanText(e.accClan, 40);
+    if (e.from) entry.from = String(e.from).replace(/\D/g, '').slice(0, 30);   // the Discord account that started someone else's AccSaber sign-in
     if (e.takenBy) entry.takenBy = cleanText(e.takenBy, 60);
     // A failure no game can be tied to goes into every game's log, so its IP, network and place stay out: other clans' hosts
     // should not see them.
@@ -1892,8 +1988,12 @@ export class Game extends DurableObject {
     this.meta.blClanOff = off + batch.length;
     await this.blClanCheck(batch);
   }
-  // Which join checks this game has: 'acc' (AccSaber clan), 'bl' (BeatLeader clan) or '' (none).
-  joinRule() { return this.accClanWant() ? 'acc' : this.blClanWant() ? 'bl' : ''; }
+  // AccSaber games sign players up with their AccSaber login once the AccSaber app is set (ACC_CLIENT_ID in
+  // wrangler.toml). Left empty, they go back to the BeatLeader join. Map games never use it.
+  accSignin() { return E.isAcc(this.state) && !!accClientId(this.env); }
+  // Which join checks this game has: 'acc2' (AccSaber sign-in, plus the AccSaber clan if one is set), 'acc' (AccSaber
+  // clan through the BeatLeader join), 'bl' (BeatLeader clan) or '' (none).
+  joinRule() { return this.accSignin() ? 'acc2' : this.accClanWant() ? 'acc' : this.blClanWant() ? 'bl' : ''; }
   // The join check's Discord half: the BeatLeader profile must carry this Discord account. null when it does.
   // A profile with no Discord on it gets code 'no-link', so the page can offer to ask the host instead.
   linkErr(bl, user) {
@@ -1914,14 +2014,151 @@ export class Game extends DurableObject {
     return null;
   }
   // People asking to join this game without the Discord link, waiting on the host.
-  joinAsks() { const id = this.state && this.state.id; return (this.meta.joinAsks || []).filter((x) => x.game === id); }
-  // One player's AccSaber profile: { clan: slug or null }, null with no profile, undefined if AccSaber didn't answer.
+  // AccSaber sign-in has nothing to ask for, so requests from before a mode switch wait out of sight.
+  joinAsks() { if (this.accSignin()) return []; const id = this.state && this.state.id; return (this.meta.joinAsks || []).filter((x) => x.game === id); }
+  // One player's AccSaber profile: { clan: slug or null, name, avatar }, null with no profile, undefined if AccSaber didn't answer.
   async accUser(id) {
     const r = await fetch((this.env.ACC_API || 'https://api.accsaber.com') + '/v1/users/' + encodeURIComponent(id), { headers: { 'user-agent': 'ChestersEscape' } }).catch(() => null);
     if (r && r.status === 404) return null;
     if (!r || !r.ok) return undefined;
     const u = await r.json().catch(() => null);
-    return u ? { clan: u.clan && u.clan.slug ? String(u.clan.slug) : null } : undefined;
+    if (!u) return undefined;
+    const pic = [u.avatarUrl, u.cdnAvatarUrl].find((x) => /^https:\/\/\S+$/.test(String(x || '')));
+    return { clan: u.clan && u.clan.slug ? String(u.clan.slug) : null, name: cleanText(u.name, 60), avatar: pic ? String(pic).slice(0, 300) : '' };
+  }
+  // --- AccSaber sign-in (AccSaber games) ---
+  // Which AccSaber player a Discord account proved to be: { id, name, at }, kept beside the game (not in its state), so
+  // the next AccSaber game doesn't ask again. No token is kept.
+  async accLinkOf(uid) { try { const l = await this.ctx.storage.get('acclink:' + uid); return l && l.id ? l : null; } catch { return null; } }
+  // The page may start an AccSaber sign-in: only in an AccSaber game with the app set.
+  async accOn(user) { this.useClan(user); this.game(); return this.accSignin(); }
+  async accLinkName(user) { if (!user || !this.accSignin()) return ''; const l = await this.accLinkOf(user.id); return l ? l.name || l.id : ''; }
+  // Someone finished AccSaber's sign-in (accFinish checked it's the same player who started it).
+  async accLinked(user, who, net) {
+    this.useClan(user);
+    const s = this.game(), p = s.players[this.pidFor(user)], was = E.accIdOf(p);
+    if (E.isAcc(s) && s.status === 'running' && was && was !== who.id) {
+      await this.logSignin({ ...(net || {}), id: user.id, name: user.name, handle: user.handle, code: 'acc-mid', acc: who });
+      return { error: 'You\'re already playing this game with a different AccSaber account. You can switch before the next game starts.', code: 'acc-mid' };
+    }
+    // Already on the list: the sign-in and the spot go together. The profile has to pass the checks, or nothing changes (a
+    // player switching accounts keeps the old one). No separate join, so closed sign-ups don't get in the way.
+    if (E.isAcc(s) && s.status === 'signup' && p) {
+      const c = await this.accCheck(who, p.id), fresh = this.state === s && s.status === 'signup' && s.players[p.id] === p;
+      if (!fresh) return { error: 'The game changed while you were signing in. Try again.', code: 'acc-changed' };
+      const bad = !c ? { code: 'acc-down', error: "AccSaber didn't answer. Try again in a minute.", seen: { acc: who } } : c.ok ? this.accTaken(who, p.id, who) : c;
+      if (bad) {
+        await this.logSignin({ ...(net || {}), id: user.id, name: user.name, handle: user.handle, code: bad.code, ...bad.seen });
+        return { error: bad.error + (p.accId ? ' You\'re still signed up as ' + p.name + '.' : ''), code: bad.code };
+      }
+      this.accSeat(p.id, user, who, c.au);
+      await this.ctx.storage.put('acclink:' + user.id, { id: who.id, name: who.name, at: Date.now() });
+      await this.save();
+      return { ok: true, name: who.name || who.id, seated: true };
+    }
+    await this.ctx.storage.put('acclink:' + user.id, { id: who.id, name: who.name, at: Date.now() });
+    return { ok: true, name: who.name || who.id };
+  }
+  // The AccSaber half of a join: the profile must exist, be in the clan (when one is set) and not be in the game already.
+  // null when it passes; undefined when AccSaber didn't answer.
+  async accCheck(link, pid) {
+    const s = this.state, want = this.accClanWant(), au = await this.accUser(link.id), acc = { id: link.id, name: (au && au.name) || link.name };
+    if (au === undefined) return undefined;
+    if (!au) return { why: 'no AccSaber profile', code: 'acc-no-profile', error: 'AccSaber has no player profile for that account. Set one up on accsaber.com, then try again.', seen: { acc } };
+    if (want && au.clan !== want) return { why: 'not in the ' + this.clan().accClanName + ' on AccSaber', code: 'acc-clan', error: 'This game is for the ' + this.clan().accClanName + ' on AccSaber. Join the clan on accsaber.com, then try again.', seen: { acc, accClan: au.clan || '' } };
+    return this.accTaken(link, pid, acc) || { ok: true, au };
+  }
+  // Someone else in the game already plays as this AccSaber player. Before the start only a proven sign-in counts, so a
+  // carried-over player can't hold on to somebody else's profile. While the game runs, everyone in it counts.
+  accTaken(link, pid, acc) {
+    const s = this.state, id = s.order.find((x) => x !== pid && (s.status === 'running' ? E.accIdOf(s.players[x]) : s.players[x].accId) === link.id);
+    return id ? { why: 'AccSaber profile already in the game', code: 'acc-taken', error: 'That AccSaber profile is already in the game.', seen: { acc, takenBy: s.players[id].name } } : null;
+  }
+  async accJoin(user, pid) {
+    const s = this.state, link = await this.accLinkOf(user.id);
+    if (!link) return { error: 'Sign in with AccSaber to join.', code: 'acc-signin' };
+    const mid = () => { const w = E.accIdOf(s.players[pid]); return s.status === 'running' && w && w !== link.id ? { error: 'You\'re already playing this game with a different AccSaber account. You can switch before the next game starts.', code: 'acc-mid', seen: { acc: link } } : null; };
+    if (mid()) return mid();
+    let c = await this.accCheck(link, pid);
+    if (!c) return { error: "AccSaber didn't answer. Try again in a minute.", code: 'acc-down', seen: { acc: link } };
+    // The game can change while AccSaber answers: it starts, ends, or someone else joins with the same profile.
+    if (this.state !== s || s.status === 'finished') return { error: 'The game changed while you were joining. Try again.', code: 'game-over' };
+    if (mid()) return mid();
+    if (c.ok) c = this.accTaken(link, pid, { id: link.id, name: c.au.name || link.name }) || c;
+    if (!c.ok) return { error: c.error, code: c.code, seen: c.seen };
+    const isNew = !s.players[pid];
+    this.accSeat(pid, user, link, c.au);
+    if (isNew && !user.isHost) await this.tellSignup(pid);
+    return { pid };
+  }
+  // Put a checked AccSaber player on the list, or change who a listed player plays as.
+  accSeat(pid, user, link, au) {
+    const s = this.state, p0 = s.players[pid];
+    if (p0 && E.accIdOf(p0) !== link.id) delete p0.acc;   // another account's mission counts
+    E.addPlayer(s, { id: pid, discordId: user.id, name: au.name || link.name || user.name, avatar: au.avatar || user.avatar, accId: link.id });
+    s.players[pid].checked = 'acc2'; s.seq++;
+  }
+  async tellSignup(pid) {
+    const s = this.state, n = s.order.length, who = s.players[pid].name;
+    await this.notifyHosts({ title: who + ' signed up', body: n + (n === 1 ? ' player is' : ' players are') + ' in ' + s.title + (s.status === 'signup' ? ' so far.' : ' now.'), tag: 'join-' + pid });
+  }
+  // On the list without this game's sign-in: an AccSaber game needs an AccSaber ID from the sign-in, and a map game needs a
+  // BeatLeader profile (someone who only ever signed in with AccSaber has none). They keep their spot until the start.
+  unlinked(p) { return this.accSignin() ? !p.accId : !E.isAcc(this.state) && !!p.accId && !p.blId; }
+  // Listed players who signed in with AccSaber for an earlier game keep their spot, as long as the profile is still in the
+  // clan (an AccSaber outage lets them through; the clan check pauses them later). The first one with a profile has it.
+  async adoptLinks(list) {
+    if (!this.accSignin()) return;
+    for (const p of list) {
+      if (p.accId || !p.discordId) continue;
+      const link = await this.accLinkOf(p.discordId);
+      if (!link || list.some((q) => q !== p && q.accId === link.id)) continue;
+      const want = this.accClanWant(), au = this.take(1) ? await this.accUser(link.id) : undefined;
+      if (p.accId) continue;   // they signed in themselves while AccSaber answered
+      if (au === null || (au && want && au.clan !== want) || list.some((q) => q !== p && q.accId === link.id)) continue;
+      if (E.accIdOf(p) !== link.id) delete p.acc;
+      p.accId = link.id;
+    }
+  }
+  async dropUnlinked() {
+    await this.adoptLinks(this.state.order.map((id) => this.state.players[id]));
+    const s = this.state, out = s.order.map((id) => s.players[id]).filter((p) => this.unlinked(p));
+    if (!out.length) return;
+    out.forEach((p) => E.removePlayer(s, p.id));
+    s.seq++; this.dirty = true;
+    await this.tellUnlinked(out);
+  }
+  async tellUnlinked(out) {
+    if (!out.length) return;
+    const what = this.accSignin() ? 'sign in with AccSaber' : 'link a BeatLeader profile';
+    await this.notifyHosts({ title: plural(out.length, 'player') + ' taken off at the start', body: 'They didn\'t ' + what + ': ' + out.slice(0, 20).map((p) => p.name).join(', ') + (out.length > 20 ? ' and ' + (out.length - 20) + ' more' : '') + '. They can still join.', tag: 'unlinked' });
+  }
+  // accVet for AccSaber sign-in: carried-over players who linked AccSaber before get the clan check now. Anyone who
+  // hasn't keeps their spot until the start (dropUnlinked).
+  async accVetSignin() {
+    const s = this.state, out = [];
+    for (const pid of s.order.filter((id) => s.players[id].checked !== 'acc2')) {
+      const p = s.players[pid];
+      if (!p) continue;
+      const link = p.accId ? { id: p.accId, name: p.name } : p.discordId && await this.accLinkOf(p.discordId);
+      if (!link) continue;
+      if (E.accIdOf(p) !== link.id) delete p.acc;
+      if (p.accId !== link.id && !this.accTaken(link, pid)) { p.accId = link.id; s.seq++; this.dirty = true; }
+      if (!this.take(1)) break;
+      const c = await this.accCheck(link, pid);
+      // No answer, or while waiting for it they came off the list, signed in themselves, or the game moved on.
+      if (!c || this.state !== s || s.status !== 'signup' || s.players[pid] !== p || p.checked === 'acc2') continue;
+      if (c.ok) p.checked = 'acc2';
+      else {
+        out.push(p.name + ' (' + c.why + ')'); E.removePlayer(s, pid);
+        await this.logSignin({ id: p.discordId, name: p.name, code: c.code, ...c.seen, vet: true }, { quiet: true, save: false }).catch(() => null);
+      }
+      s.seq++; this.dirty = true;
+    }
+    await this.tellVet(out);
+  }
+  async tellVet(out) {
+    if (out.length) await this.notifyHosts({ title: (out.length === 1 ? 'A sign-up was' : out.length + ' sign-ups were') + ' taken off', body: 'They didn\'t pass this game\'s join checks: ' + out.join(', ') + '. They can join again once that\'s fixed.', tag: 'acc-vet' });
   }
   // A game with join checks (an AccSaber clan, or a BeatLeader clan for map games): players who got in without
   // this game's checks (carried over from the last game, or signed up before AccSaber mode was switched) are
@@ -1930,6 +2167,7 @@ export class Game extends DurableObject {
   async accVet() {
     const s = this.state, rule = this.joinRule(), want = this.accClanWant(), blWant = this.blClanWant();
     if (!rule || s.status !== 'signup') return;
+    if (rule === 'acc2') return this.accVetSignin();
     const out = [];
     const passed = (p) => p.checked === rule || (rule === 'acc' && p.accOk);   // accOk: AccSaber checks, before 'checked'
     for (const pid of s.order.filter((id) => !passed(s.players[id]))) {
@@ -1955,7 +2193,7 @@ export class Game extends DurableObject {
       } else p.checked = rule;
       s.seq++; this.dirty = true;
     }
-    if (out.length) await this.notifyHosts({ title: (out.length === 1 ? 'A sign-up was' : out.length + ' sign-ups were') + ' taken off', body: 'They didn\'t pass this game\'s join checks: ' + out.join(', ') + '. They can join again once that\'s fixed.', tag: 'acc-vet' });
+    await this.tellVet(out);
   }
   async accScan(ids) {
     const api = this.env.ACC_API || 'https://api.accsaber.com', counts = {}, known = { d: true, w: true };
@@ -2044,7 +2282,7 @@ export class Game extends DurableObject {
     const s = this.state, now = Date.now();
     if (!E.isAcc(s) || s.status === 'finished') return false;
     if (!opts.force && this.accAt && now - this.accAt < 3 * 60000) return false;
-    const ids = [...new Set(s.order.map((id) => s.players[id].blId).filter(Boolean))];
+    const ids = [...new Set(s.order.map((id) => E.accIdOf(s.players[id])).filter(Boolean))];
     if (!ids.length) return false;
     this.accAt = now;
     const { counts, known } = await this.accScan(ids);
@@ -2212,6 +2450,7 @@ export class Game extends DurableObject {
         }
         return;
       }
+      await this.dropUnlinked();
       // AccSaber mode: the last mission counts before the start, so day 1 starts from them.
       if (E.isAcc(s)) await this.accRefresh({ force: true, at: s.startsAt - 1000 }).catch(() => false);
       if (!E.startGame(s, now)) return;

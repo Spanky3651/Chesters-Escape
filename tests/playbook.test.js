@@ -120,6 +120,17 @@ if (fs.existsSync(studio)) {
   if (m) { need(new RegExp(m[1], m[2]).test(origin(V.GAME_PAGE) + '/playlists/x.bplist'), 'Playlist Studio', 'PL_LINK_HOST does not trust ' + origin(V.GAME_PAGE) + ', so Get the maps loses the cover, name and author'); studioNote = 'Playlist Studio trusts ' + origin(V.GAME_PAGE); }
 }
 
+// ---- AccSaber sign-in ------------------------------------------------------------------------------------
+// ACC_CLIENT_ID is AccSaber's public app ID. A secret must never end up in this public file.
+need(!V.ACC_CLIENT_ID || /^[0-9a-f-]{36}$/i.test(V.ACC_CLIENT_ID), 'wrangler.toml', 'ACC_CLIENT_ID should be the app\'s client ID (a UUID), nothing else');
+need(!/ACC_\w*SECRET\s*=/.test(read('worker/wrangler.toml')), 'wrangler.toml', 'secrets go in with wrangler secret put, not in this file');
+{
+  // Profile links go through profile(), so AccSaber games never send people to BeatLeader.
+  const app = read('docs/js/app.js'), join = app.slice(app.indexOf('  function accJoinHtml'), app.indexOf('  function adminCard'));
+  need(join.length > 500 && !/BeatLeader|blInput|askJoin/.test(join), 'app.js', 'the AccSaber sign-up mentions BeatLeader');
+  need(!/Tap one for BeatLeader|tap one for BeatLeader/.test(app), 'app.js', 'a stats heading says BeatLeader in every mode');
+}
+
 // ---- AccSaber mode: no maps anywhere ------------------------------------------------------------------
 const TYPES = ['map', 'task', 'card', 'move', 'skip', 'start', 'warp', 'safe', 'blank', 'exit'];
 for (const type of TYPES) {

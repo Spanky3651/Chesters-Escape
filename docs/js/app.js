@@ -595,6 +595,63 @@
   // ---- me panel ----------------------------------------------------------------
   // A host running the game without playing gets the Admin card, which has its own Host tools button,
   // so the skull in the header steps aside.
+  // Where a player's profile link goes: AccSaber in AccSaber games, BeatLeader in map games. null without one.
+  function profile(p) {
+    if (!p) return null;
+    if (E.isAcc(st())) { var a = E.accIdOf(p); return a ? { site: 'AccSaber', url: 'https://accsaber.com/players/' + encodeURIComponent(a) } : null; }
+    return p.blId ? { site: 'BeatLeader', url: 'https://beatleader.com/u/' + encodeURIComponent(p.blId) } : null;
+  }
+  // AccSaber games sign players up with their AccSaber login (the demo pretends to). false while the server has no
+  // AccSaber app set, when they use the BeatLeader join.
+  function accLogin() { return E.isAcc(st()) && (store.mode === 'demo' || !!store.accLogin); }
+  // Signed up without this game's sign-in (carried over from a game of the other kind): they keep their spot until the start.
+  function needsLink(p) { return st().status === 'signup' ? lacksLink(p) : ''; }
+  function lacksLink(p) {
+    if (!p || store.mode !== 'live') return '';
+    if (E.isAcc(st())) return store.accLogin && !p.accId ? 'acc' : '';
+    return p.accId && !p.blId ? 'bl' : '';
+  }
+  var accBusy = '', accErr = null;   // the AccSaber sign-in's button text while it works, and what went wrong last
+  function accErrHtml() { return accErr ? '<p class="err acc-err" role="alert">' + esc(accErr.msg) + (accErr.code === 'acc-clan' && store.accClanSlug ? ' <a href="https://accsaber.com/clans/' + encodeURIComponent(store.accClanSlug) + '" target="_blank" rel="noopener">Open the clan</a>' : '') + '</p>' : ''; }
+  // The sign-up button in AccSaber games. Someone who signed in with AccSaber before just joins.
+  function accJoinHtml() {
+    var link = store.mode === 'live' && store.accLink, off = accBusy ? ' disabled' : '';
+    return accErrHtml() + (link ? '<button type="button" class="btn" id="accJoin"' + off + '>' + esc(accBusy || 'Join as ' + link) + '</button><button type="button" class="btn link acc-other" id="accSwitch"' + off + '>Use a different AccSaber account</button>'
+      : '<button type="button" class="btn" id="accSign"' + off + '>' + ACC_MARK + esc(accBusy || 'Sign in with AccSaber') + '</button>');
+  }
+  function accRender() { renderMe(); renderTurn(); renderBar(); }
+  function accFail(e) {
+    accBusy = '';
+    // Already playing: no panel shows the error, so it goes in a toast.
+    if (me() && st().status !== 'signup') toast(e.message, 'bad'); else accErr = { msg: e.message, code: e.code };
+    accRender();
+  }
+  // Off to AccSaber and back to this page, in the same tab like the Discord sign-in.
+  function accSign() {
+    if (accBusy) return;
+    if (store.mode === 'demo') { store.act('playAs', { pid: 'msploit' }).then(function () { toast('You\'re in. Good luck!', 'good'); }, fail); return; }
+    accErr = null; accBusy = 'Opening AccSaber'; accRender(); track('acc-signin');
+    store.accStart().catch(accFail);
+  }
+  function accJoin() {
+    if (accBusy === 'Joining') return;
+    accErr = null; accBusy = 'Joining'; accRender();
+    store.act('join', {}).then(function () { accBusy = ''; track('join'); accRender(); toast('You\'re in. Good luck!', 'good'); }, accFail);
+  }
+  // Back button from AccSaber's page: browsers can bring the old page back as it was, with the button still busy.
+  window.addEventListener('pageshow', function (e) { if (e.persisted && accBusy === 'Opening AccSaber') { accBusy = ''; accRender(); } });
+  // Back from AccSaber: link the player, then sign them up.
+  function accReturn() {
+    var b = store.accTake ? store.accTake() : null; if (!b) return;
+    if (b.err) { if (b.err !== 'cancel') accFail({ message: b.err === 'expired' ? 'That AccSaber sign-in expired. Try again.' : 'AccSaber stopped the sign-in. Try again.' }); else toast('AccSaber sign-in cancelled.', ''); return; }
+    accBusy = 'Signing you in'; accRender();
+    store.accFinish(b).then(function (r) {
+      track('acc-linked'); accBusy = '';
+      if (!r.seated) { if (accLogin()) accJoin(); else accRender(); return; }
+      var kept = needsLink(me());   // already on the list: the sign-in did it all
+      return store.poll().then(function () { accRender(); toast(kept ? 'AccSaber linked. Your spot is safe.' : 'You\'re signed up as ' + me().name + ' now.', 'good'); });
+    }, accFail);
+  }
   function adminCard() { return store.mode === 'live' && !!store.isHost && !!store.hostOut && !me(); }
   // Every other host card (their player card, or the join card before they join) carries the skull in its top right.
   function skullInCard() { return !!store.isHost && !adminCard(); }
@@ -639,6 +696,13 @@
         el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">You can join as soon as the game starts. Watch your clan Discord for the start.</p>';
       } else if (store.mode === 'live' && !store.user) {
         el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">Sign in with Discord so the game knows which token is yours. You only do this once.</p><a class="btn" href="' + esc(store.loginUrl()) + '">Sign in with Discord</a>';
+      } else if (accLogin() && s.status === 'finished') {
+        el.innerHTML = '<h2>This game is over</h2><p class="lede">You can join the next one when its sign-ups open.</p>' +
+          (store.mode === 'live' && store.user ? '<p class="why">Signed in to Discord as ' + esc(store.user.name) + '. <button type="button" class="btn link" id="logoutBtn">Sign out</button></p>' : '');
+      } else if (accLogin()) {
+        el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">' + (store.mode === 'live' && store.accLink ? 'You\'re signed in with AccSaber as <b>' + esc(store.accLink) + '</b>.' : 'Sign in with AccSaber so the game can find your missions. Your name and picture come from there. It can\'t change anything on your account.') +
+          (store.accClan && !(accErr && accErr.code === 'acc-clan') ? ' This game is for the <b>' + esc(store.accClan) + '</b>.' : '') + '</p>' + accJoinHtml() +
+          (store.mode === 'live' && store.user ? '<p class="why">Signed in to Discord as ' + esc(store.user.name) + '. <button type="button" class="btn link" id="logoutBtn">Sign out</button></p>' : '');
       } else {
         el.innerHTML = store.mode === 'live' && store.asked ? '<h2>Waiting for the host</h2><p class="lede">You asked to join without linking Discord on BeatLeader. Once the host checks it\'s you, your token goes on the board.</p><button type="button" class="btn ghost" id="joinBtn">Join with BeatLeader instead</button>' +
           (store.user ? '<p class="why">Signed in as ' + esc(store.user.name) + '. <button type="button" class="btn link" id="logoutBtn">Sign out</button></p>' : '') :
@@ -661,10 +725,11 @@
     if (rv && rv.ahead) stats.push('<span class="stat rival">\uD83D\uDD25 <b>' + esc(s.players[rv.ahead.pid].name) + '</b> is ' + rv.ahead.n + ' ahead</span>');
     if (rv && rv.tied.length) stats.push('<span class="stat rival">\uD83E\uDD1D Neck and neck with <b>' + esc(s.players[rv.tied[0]].name) + '</b>' + (rv.tied.length > 1 ? ' +' + (rv.tied.length - 1) : '') + '</span>');
     if (rv && rv.behind) stats.push('<span class="stat rival">\uD83D\uDC40 <b>' + esc(s.players[rv.behind.pid].name) + '</b> is ' + rv.behind.n + ' behind</span>');
-    var bl = X.badgesFor(s)[p.id] || [];
+    var bl = X.badgesFor(s)[p.id] || [], pf = profile(p);
     el.innerHTML = '<div class="me-row">' + avatarHtml(p, 'me-ava') + '<div><div class="me-name">' + esc(p.name) + '</div><div class="me-sub">' + esc(route) +
-      (p.blId ? ' &middot; <a href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener">BeatLeader</a>' : '') + '</div></div></div>' +
+      (pf ? ' &middot; <a href="' + pf.url + '" target="_blank" rel="noopener">' + pf.site + '</a>' : '') + '</div></div></div>' +
       (stats.length ? '<div class="me-stats">' + stats.join('') + '</div>' : '') +
+      (store.mode === 'live' && accLogin() && s.status === 'signup' && p.accId ? accErrHtml() + '<button type="button" class="btn link" id="accSwitch"' + (accBusy ? ' disabled' : '') + '>' + esc(accBusy || 'Not you? Use a different AccSaber account') + '</button>' : '') +
       '<div class="me-badges">' + bl.map(function (b) { return '<button type="button" class="badge" data-badges="' + esc(p.id) + '" title="' + esc(b.desc) + '"><i aria-hidden="true">' + b.icon + '</i>' + esc(b.name) + '</button>'; }).join('') + '</div>';
     el.style.setProperty('--c', col);
     badgeNotice(p, bl);
@@ -683,7 +748,12 @@
         '<button type="button" class="btn" id="finaleBtn">See the final standings</button>';
       return;
     }
-    var pre = s.status === 'signup' ? countdownHtml(s.startsAt) : '';
+    var pre = s.status === 'signup' ? countdownHtml(s.startsAt) : '', nl = needsLink(p);
+    if (nl) {
+      el.innerHTML = '<h2>Keep your spot</h2>' + pre + (nl === 'acc' ? '<p class="lede">You\'re on the list, but this game uses your AccSaber login. Sign in once before the start or your spot goes.</p>' + accJoinHtml()
+        : '<p class="lede">You\'re on the list, but this is a map game. Link your BeatLeader profile before the start or your spot goes.</p><button type="button" class="btn" id="linkBtn">Link BeatLeader</button>');
+      return;
+    }
     if (pre && p && p.route) {
       el.innerHTML = '<h2>You\'re signed up</h2>' + pre + '<p class="why">You\'re on the ' + esc(s.board.routeInfo[p.route].name.toLowerCase()) + '. Your first roll unlocks when the countdown ends. ' + (E.isAcc(s) ? 'Come back then, finish an AccSaber daily mission and roll the d4.' : 'Come back then and roll the d4.') + '</p>';
       return;
@@ -1262,7 +1332,8 @@
     var bar = $('mbar'), p = me(), s = st(), html = '';
     if (!p) { bar.hidden = true; document.body.classList.remove('has-mbar'); return; }
     var ava = avatarHtml(p, 'mb-ava');
-    if (!p.route) html = ava + '<span class="mb-txt"><b>Pick your route</b><span>Longer or riskier</span></span><button type="button" class="btn small" id="mGo">Choose</button>';
+    if (needsLink(p)) html = ava + '<span class="mb-txt"><b>Keep your spot</b><span>' + (needsLink(p) === 'acc' ? 'Sign in with AccSaber' : 'Link BeatLeader') + '</span></span><button type="button" class="btn small" id="mGo">Details</button>';
+    else if (!p.route) html = ava + '<span class="mb-txt"><b>Pick your route</b><span>Longer or riskier</span></span><button type="button" class="btn small" id="mGo">Choose</button>';
     else if (s.status === 'finished') { var fr = (s.final || []).filter(function (r) { return r.pid === p.id; })[0]; html = ava + '<span class="mb-txt"><b>Game over</b><span>' + (fr ? 'You finished ' + ordinal(fr.place) : 'Final standings are in') + '</span></span><button type="button" class="btn small" id="mFinale">Standings</button>'; }
     else if (s.status === 'signup') html = ava + '<span class="mb-txt"><b>' + (s.startsAt ? 'Starts in <span data-countdown="' + s.startsAt + '">' + fmtLeft(s.startsAt - Date.now()) + '</span>' : 'Starting soon') + '</b><span>You\'re signed up</span></span>';
     else if (p.finished) html = ava + '<span class="mb-txt"><b>' + fw().Bang + '</b><span>' + ordinal(p.finished.place) + ' place on day ' + p.finished.day + '</span></span>';
@@ -1284,12 +1355,13 @@
     bar.innerHTML = html; bar.hidden = false; document.body.classList.add('has-mbar');
   }
 
-  var lastStatus = null;
+  var lastStatus = null, listed = false, needed = '';   // needed: on the list without this game's sign-in (needsLink)
   function renderAll() {
     if (!st()) return;
-    if (lastStatus === 'signup' && st().status === 'running') toast(E.isAcc(st()) ? 'The game has started! Finish an AccSaber daily mission to roll.' : 'The game has started! Roll your first d4.', 'good');
+    if ((needed || (listed && accLogin())) && !me() && st().status === 'running') { accErr = null; toast((needed || 'acc') === 'acc' && (store.accLink || !needed) ? 'You came off the list when the game started. Join again to play.' : needed === 'acc' ? 'The game started before you signed in with AccSaber, so you came off the list. Sign in to rejoin.' : 'The game started before you linked BeatLeader, so you came off the list. Join again to play.', 'bad'); }
+    else if (lastStatus === 'signup' && st().status === 'running') toast(E.isAcc(st()) ? 'The game has started! Finish an AccSaber daily mission to roll.' : 'The game has started! Roll your first d4.', 'good');
     if (lastStatus && lastStatus !== 'finished' && st().status === 'finished') setTimeout(maybeFinale, 400);
-    lastStatus = st().status;
+    lastStatus = st().status; needed = st().status === 'running' ? '' : lacksLink(me()); listed = !!me() && st().status !== 'running';
     renderHeader(); renderBoard(); renderMe(); renderTurn(); renderFeed(); renderStandings(); renderBar(); renderReplayBtn(); accWaitTick();
     if (!$('hostDrawer').hidden) renderHost();
     applyDusk(); applyNight(); rxNotice();
@@ -1969,7 +2041,7 @@
       '</div>' +
       (list.length ? '<div class="pc-badges"><span>Badges</span>' + list.map(function (b) { return '<button type="button" class="badge" data-badges="' + esc(pid) + '" title="' + esc(b.name + ': ' + b.desc) + '"><i aria-hidden="true">' + b.icon + '</i> ' + esc(b.name) + '</button>'; }).join('') + '</div>' : '') +
       '<div class="row" style="margin-top:14px">' + (p.route ? '<button type="button" class="btn ghost" data-pcard-board="' + esc(pid) + '">Show on the board</button>' : '') +
-      (p.blId ? '<a class="btn ghost" href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener">BeatLeader profile</a>' : '') + '</div>',
+      (profile(p) ? '<a class="btn ghost" href="' + profile(p).url + '" target="_blank" rel="noopener">' + profile(p).site + ' profile</a>' : '') + '</div>',
       null, { cls: 'pcard', focusClose: true });
   }
   // Confetti behind a card: the Hall of fame spotlight and the Game over popup. Same scatter every time.
@@ -2793,13 +2865,15 @@
       var kv = [];
       var typed = e.typed || e.bl;
       if (typed) kv.push([e.typed ? 'Entered' : 'BeatLeader ID', '<code>' + esc(typed) + '</code>' + (e.via ? ' <span class="sg-dim">with ' + (e.via === 'ask' ? 'Ask the host' : 'Join') + '</span>' : '')]);
-      if (e.err) kv.push([e.code === 'server-error' ? 'Server error' : 'Discord said', '<code>' + esc(e.err) + '</code>']);
+      if (e.err) kv.push([e.code === 'server-error' ? 'Server error' : e.code === 'acc-error' ? 'AccSaber said' : 'Discord said', '<code>' + esc(e.err) + '</code>']);
       if (e.handle) kv.push(['Signed in as', '@' + esc(e.handle)]);
+      if (e.acc) kv.push(['AccSaber', '<a href="https://accsaber.com/players/' + encodeURIComponent(e.acc) + '" target="_blank" rel="noopener">' + esc(e.accName || e.acc) + '</a>']);
       if (e.blName) kv.push(['Profile', '<a href="' + blUrl(e.bl) + '" target="_blank" rel="noopener">' + esc(e.blName) + '</a>']);
       if (e.code === 'other-discord' && e.blDiscord) kv.push(['Profile linked to', '<span class="bad">' + esc(e.blDiscordName || 'Another account') + '</span> <span class="sg-dim">' + esc(e.blDiscord) + '</span>']);
       if (e.code === 'no-link' && e.blName) kv.push(['Profile linked to', '<span class="bad">No Discord</span>']);
       if (e.blClans && e.code === 'bl-clan') kv.push(['Their clans', '<span class="bad">' + (e.blClans.length ? esc(e.blClans.join(', ')) : 'None') + '</span>']);
       if (e.accClan != null) kv.push(['AccSaber clan', '<span' + (e.code === 'acc-clan' ? ' class="bad"' : '') + '>' + esc(e.accClan || 'None') + '</span>']);
+      if (e.from) kv.push(['Started by', '<span class="bad">Discord ' + esc(e.from) + '</span>']);
       if (e.takenBy) kv.push(['Already used by', '<span class="bad">' + esc(e.takenBy) + '</span>']);
       if (!e.blName && e.bl && !e.typed) kv[0] = ['BeatLeader', '<a href="' + blUrl(e.bl) + '" target="_blank" rel="noopener">' + esc(e.bl) + '</a>'];
       var since = discordSince(e.id);
@@ -2825,7 +2899,8 @@
     var dur = function (ms) { var m = Math.round(ms / 60000); if (m < 1) return 'under a minute'; if (m < 60) return m + ' min'; return Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
     var who = function (v) { return (s && (s.players['d' + v.id] || s.players[v.id])) || null; };
     var ava = function (v) { var p = who(v) || (v.avatar ? { id: 'd' + v.id, name: v.name || '?', avatar: v.avatar } : null); var pl = who(v), img = p ? avatarHtml(p, 'vis-ava') : '<span class="vis-ava guest">' + esc(R.initials(v.name || '?')) + '</span>';
-      if (pl && pl.blId) return '<a class="vis-bl" href="https://beatleader.com/u/' + encodeURIComponent(pl.blId) + '" target="_blank" rel="noopener" title="' + esc(pl.name) + ' on BeatLeader" aria-label="Open ' + esc(pl.name) + ' on BeatLeader">' + img + '</a>';
+      var pf = profile(pl);
+      if (pf) return '<a class="vis-bl" href="' + pf.url + '" target="_blank" rel="noopener" title="' + esc(pl.name) + ' on ' + pf.site + '" aria-label="Open ' + esc(pl.name) + ' on ' + pf.site + '">' + img + '</a>';
       return img; };
     var nameOf = function (v) { return '<span class="vis-name"><b>' + esc(v.name) + '</b>' + (v.player ? '' : '<span class="vis-tag">not playing</span>') + '</span>'; };
     var plural = function (k, w) { return '<b>' + k + '</b> ' + w + (k === 1 ? '' : 's'); };
@@ -2866,7 +2941,7 @@
   }
   function sCard(k, v, sub, cls) { return '<div class="sc' + (cls ? ' ' + cls : '') + '"><span class="sk">' + k + '</span><b>' + v + '</b>' + (sub ? '<em>' + sub + '</em>' : '') + '</div>'; }
   function sMore(key, n, shown) { return n > shown ? '<button type="button" class="btn small ghost" data-h="stats-more" data-k="' + key + '">Show all ' + n + '</button>' : ''; }
-  function blWrap(p, inner) { return p && p.blId ? '<a class="srow" href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener" title="' + esc(p.name) + ' on BeatLeader">' + inner + '</a>' : '<div class="srow">' + inner + '</div>'; }
+  function blWrap(p, inner) { var pf = profile(p); return pf ? '<a class="srow" href="' + pf.url + '" target="_blank" rel="noopener" title="' + esc(p.name) + ' on ' + pf.site + '">' + inner + '</a>' : '<div class="srow">' + inner + '</div>'; }
   // Everything the game state alone can tell.
   function statsFromState(s) {
     var T = (s.tally && s.tally.p) || {}, ev = s.events, o = { clears: 0, missions: 0, weeklies: 0, rolls: 0, accSum: 0, accN: 0, per: {}, maps: {} };
@@ -2916,7 +2991,7 @@
       // Slipping: still racing, no roll in two or more days.
       var slip = racing.filter(function (pid) { return !over && (s.players[pid].rolledDay || 0) <= day - 2; }).map(function (pid) { return { p: s.players[pid], idle: day - (s.players[pid].rolledDay || 0), never: !s.players[pid].rolledDay }; }).sort(function (a, b) { return b.idle - a.idle; });
       if (!over) slip = ids.filter(function (pid) { return !s.players[pid].route; }).map(function (pid) { return { p: s.players[pid], noroute: true }; }).concat(slip);
-      if (!over) P.slip = '<section class="hsec"><h3>Might be slipping <small>no route, or no roll in 2+ days. Tap one for BeatLeader</small></h3><div class="sbox slist">' + (slip.length ? slip.slice(0, statsMore.slip ? 999 : 6).map(function (x) {
+      if (!over) P.slip = '<section class="hsec"><h3>Might be slipping <small>no route, or no roll in 2+ days. Tap one for ' + (acc ? 'AccSaber' : 'BeatLeader') + '</small></h3><div class="sbox slist">' + (slip.length ? slip.slice(0, statsMore.slip ? 999 : 6).map(function (x) {
         var r = left[x.p.id];
         if (x.noroute) return blWrap(x.p, avatarHtml(x.p, 'vis-ava') + '<span class="sn2"><b>' + esc(x.p.name) + '</b><em>Signed up but hasn\'t picked a route, so can\'t roll</em></span><span class="sidle">No route</span>');
         return blWrap(x.p, avatarHtml(x.p, 'vis-ava') + '<span class="sn2"><b>' + esc(x.p.name) + '</b><em>' + (r ? r.left + ' to go · ' : '') + esc(s.board.routeInfo[x.p.route].name) + '</em></span><span class="sidle">' + (x.never ? 'Never rolled' : x.idle + ' days') + '</span>');
@@ -2948,11 +3023,12 @@
       // Everyone, in standings order, then anyone without a route.
       var allRows = rank.concat(over ? [] : ids.filter(function (pid) { return !s.players[pid].route; }).map(function (pid) { return { pid: pid, noroute: true }; }));
       var rows = allRows.slice(0, statsMore.all ? 999 : 10);
-      P.all = '<section class="hsec"><h3>Everyone <small>tap one for BeatLeader</small></h3><div class="sbox ptab"><div class="pth"><span>#</span><span>Player</span><span>' + (acc ? 'Missions' : 'Maps') + '</span><span>' + (acc ? 'Lifelines' : 'Acc') + '</span><span>Rolled</span></div>' + rows.map(function (r) {
+      P.all = '<section class="hsec"><h3>Everyone <small>tap one for ' + (acc ? 'AccSaber' : 'BeatLeader') + '</small></h3><div class="sbox ptab"><div class="pth"><span>#</span><span>Player</span><span>' + (acc ? 'Missions' : 'Maps') + '</span><span>' + (acc ? 'Lifelines' : 'Acc') + '</span><span>Rolled</span></div>' + rows.map(function (r) {
         var p = s.players[r.pid], q = o.per[r.pid] || { n: 0, m: 0, aN: 0 }, gap = day - (p.rolledDay || 0);
         var last = r.noroute ? 'No route' : signup ? 'Not yet' : r.escaped ? 'Out d' + r.day : !p.rolledDay ? 'Never' : gap === 0 ? 'Today' : gap + (gap === 1 ? ' day' : ' days');
         var inner = '<span>' + (r.noroute || signup ? '–' : r.escaped && r.place <= 3 ? ['🥇', '🥈', '🥉'][r.place - 1] : r.place) + '</span><span class="pnm">' + avatarHtml(p, 'vis-ava') + '<b>' + esc(p.name) + '</b></span><span>' + (acc ? q.m || 0 : q.n) + '</span><span>' + (acc ? E.lifeLeft(p) : q.aN ? (q.aS / q.aN * 100).toFixed(1) + '%' : '-') + '</span><span class="' + (r.noroute || (!signup && !r.escaped && !over && gap >= 2) ? 'cold' : '') + '">' + last + '</span>';
-        return p.blId ? '<a class="ptr" href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener">' + inner + '</a>' : '<div class="ptr">' + inner + '</div>';
+        var pf = profile(p);
+        return pf ? '<a class="ptr" href="' + pf.url + '" target="_blank" rel="noopener">' + inner + '</a>' : '<div class="ptr">' + inner + '</div>';
       }).join('') + (allRows.length ? '' : wait('Nobody has signed up yet.')) + (statsMore.all ? '' : sMore('all', allRows.length, 10)) + '</div></section>';
     }
     // Grouped by what you'd do with it: who to nudge first, then the race, activity, maps and visitors.
@@ -3156,12 +3232,23 @@
       '<label class="start-field"><span>Open sign-ups and reveal on</span><input type="datetime-local" id="revealEdit" value="' + (until ? toLocalInput(until) : '') + '"></label>' +
       '<div class="row"><button type="button" class="btn small" data-h="setreveal">Save reveal time</button>' + (until ? '<button type="button" class="btn small ghost" data-h="clearreveal">Clear reveal time</button>' : '') + '<button type="button" class="btn small ghost" data-h="revealnow">Reveal now</button></div></section>';
   }
+  // Carried-over players who still lack this game's sign-in, so the host knows who comes off at the start.
+  function needLinkHtml(s) {
+    var w = s.order.filter(function (id) { return needsLink(s.players[id]); }); if (!w.length) return '';
+    return '<p class="need-link">' + w.length + (w.length === 1 ? ' player still needs' : ' players still need') + ' to ' + (E.isAcc(s) ? 'sign in with AccSaber' : 'link BeatLeader') + ', or they come off the list at the start: ' + w.map(function (id) { return esc(s.players[id].name); }).join(', ') + '.</p>';
+  }
+  // For the confirms that start a game on the spot.
+  function accOffNote() {
+    if (store.mode !== 'live') return '';
+    if (accLogin()) return ' Anyone who hasn\'t signed in with AccSaber comes off the list, and can still join after.';
+    return st().order.some(function (id) { return lacksLink(st().players[id]); }) ? ' Players who only signed in with AccSaber come off the list, and can still join after.' : '';
+  }
   function startSection(s) {
     var open = E.signupsOpen(s), n = s.order.length, clear = '<div class="row"><button type="button" class="btn small danger" data-h="clearplayers">Clear all sign-ups</button></div>';
     if (E.isHidden(s)) return '<section class="hsec"><h3>Before the start</h3><p>' + (s.startsAt ? 'The first roll unlocks <b>' + esc(startWhen(s.startsAt)) + '</b>.' : 'No start time is set yet.') + ' Sign-ups open when the board is revealed.</p>' +
       '<label class="start-field"><span>Start time</span><input type="datetime-local" id="startEdit" value="' + (s.startsAt ? toLocalInput(s.startsAt) : '') + '"></label>' +
       '<div class="row"><button type="button" class="btn small" data-h="reschedule">Save start time</button>' + (s.startsAt ? '<button type="button" class="btn small ghost" data-h="clearstart">Cancel the countdown</button>' : '') + '</div>' +
-      (n ? '<h4 class="hsub">Sign-ups</h4><p>' + n + (n === 1 ? ' person is' : ' people are') + ' already in, carried over or signed up before the board was hidden. Clear them to start with an empty list.</p>' + clear : '') + '</section>';
+      (n ? '<h4 class="hsub">Sign-ups</h4><p>' + n + (n === 1 ? ' person is' : ' people are') + ' already in, carried over or signed up before the board was hidden. Clear them to start with an empty list.</p>' + needLinkHtml(s) + clear : '') + '</section>';
     return '<section class="hsec"><h3>Before the start</h3><p>' + (s.startsAt ? 'The first roll unlocks <b>' + esc(startWhen(s.startsAt)) + '</b>, in <span data-countdown="' + s.startsAt + '">' + fmtLeft(s.startsAt - Date.now()) + '</span>.' : 'No start time is set yet.') +
       (open ? ' Until then people can join and pick a route, but nobody rolls.' : ' Sign-ups are closed until then.') + '</p>' +
       '<label class="start-field"><span>Start time</span><input type="datetime-local" id="startEdit" value="' + (s.startsAt ? toLocalInput(s.startsAt) : '') + '"></label>' +
@@ -3170,7 +3257,7 @@
       '<h4 class="hsub">Sign-ups</h4>' +
       '<label class="check"><input type="radio" name="sumode" value="open"' + (open ? ' checked' : '') + '> <span>Open. People can join and pick a route now.</span></label>' +
       '<label class="check"><input type="radio" name="sumode" value="closed"' + (open ? '' : ' checked') + '> <span>Closed until the game starts. Joining opens by itself at the start.</span></label>' +
-      '<p style="margin-top:10px">' + (n ? n + (n === 1 ? ' person has' : ' people have') + ' signed up.' : 'Nobody has signed up yet.') + '</p>' +
+      '<p style="margin-top:10px">' + (n ? n + (n === 1 ? ' person has' : ' people have') + ' signed up.' : 'Nobody has signed up yet.') + '</p>' + needLinkHtml(s) +
       (n ? clear : '') + '</section>';
   }
   // Host tools in four tabs: what needs you today, the players, the game setup, and alerts.
@@ -3188,6 +3275,7 @@
   // Only once a game is over: set up the next one.
   function newGameSection(s) {
     return '<section class="hsec"><h3>Start the next game</h3><p>Everyone who played stays signed up and picks a route again.</p>' +
+      (store.mode === 'live' && accLogin() ? '<p>AccSaber games need the AccSaber sign-in. Anyone who hasn\'t done it keeps their spot until the start, then comes off.</p>' : '') +
       '<div class="row"><label>Theme ' + themeOptions(s, 'newTheme') + '</label></div>' +
       '<label class="start-field"><span>Start time (optional)</span><input type="datetime-local" id="newStart"></label>' +
       '<label class="start-field"><span>End time (optional)</span><input type="datetime-local" id="newEnd"></label>' +
@@ -3353,7 +3441,7 @@
       T.players += '<section class="hsec"><h3>Signed up</h3><p>' + (s.order.length ? 'Tokens go on the board when the game starts.' : 'Nobody has signed up yet.') + '</p>';
       if (s.order.length) T.players += '<table class="ptable"><tbody>' + s.order.map(function (pid) {
         var p = s.players[pid];
-        return '<tr data-pname="' + esc(p.name.toLowerCase()) + '"><td><b>' + esc(p.name) + '</b><br><span class="why">' + (p.route ? esc(s.board.routeInfo[p.route].name) : 'No route yet') + '</span></td>' +
+        return '<tr data-pname="' + esc(p.name.toLowerCase()) + '"><td><b>' + esc(p.name) + '</b><br><span class="why">' + (p.route ? esc(s.board.routeInfo[p.route].name) : 'No route yet') + (needsLink(p) ? ' · Needs ' + (needsLink(p) === 'acc' ? 'AccSaber sign-in' : 'BeatLeader') : '') + '</span></td>' +
           '<td><div class="row" style="justify-content:flex-end">' + (p.route ? '<button type="button" class="btn small ghost" data-h="clearroute" data-pid="' + esc(pid) + '">Undo route</button>' : '') +
           '<button type="button" class="btn small danger" data-h="removeplayer" data-pid="' + esc(pid) + '">Remove</button></div></td></tr>';
       }).join('') + '</tbody></table>';
@@ -3722,7 +3810,7 @@
         if (ne && ne < (ns || Date.now()) + 3600000) { toast('The end time needs to be at least an hour after the start.', 'bad'); break; }
         var nh = !!($('newHide') && $('newHide').checked), nr = nh ? readStart('newReveal') : null; if (nr === false) break;
         if (nr && ns && nr >= ns) { toast('The reveal has to come before the start time.', 'bad'); break; }
-        if (confirm((nh ? 'Set up the next game with the board hidden' + (nr ? ' until ' + startWhen(nr) : '') + '?' : ns ? 'Start a new game with sign-ups open until ' + startWhen(ns) + '?' : 'Start a new game now?') + (ne ? ' It ends ' + startWhen(ne) + '.' : '') + ' Everyone goes back to the start.')) run('newGame', { theme: ($('newTheme') && $('newTheme').value) || st().themeId, startsAt: ns, endsAt: ne, hide: nh, revealAt: nr }, nh ? 'The next game is set up and hidden from players.' : ns ? 'Sign-ups are open.' : 'New game started.');
+        if (confirm((nh ? 'Set up the next game with the board hidden' + (nr ? ' until ' + startWhen(nr) : '') + '?' : ns ? 'Start a new game with sign-ups open until ' + startWhen(ns) + '?' : 'Start a new game now?') + (ne ? ' It ends ' + startWhen(ne) + '.' : '') + ' Everyone goes back to the start.' + (nh || ns ? '' : accOffNote()))) run('newGame', { theme: ($('newTheme') && $('newTheme').value) || st().themeId, startsAt: ns, endsAt: ne, hide: nh, revealAt: nr }, nh ? 'The next game is set up and hidden from players.' : ns ? 'Sign-ups are open.' : 'New game started.');
         break;
       }
       case 'cleargame': {
@@ -3752,7 +3840,7 @@
       case 'revealnow': if (confirm('Reveal the board now? Sign-ups open and the bot posts the game in Discord.')) run('hide', { on: false }, 'The board is revealed and sign-ups are open.'); break;
       case 'clearstart': if (confirm('Cancel the countdown? Sign-ups stay open and nobody can roll until you set a new start time.')) run('schedule', { startsAt: null }, 'Countdown canceled. Sign-ups are still open.'); break;
       case 'endnow': if (confirm('End the game now? The standings freeze and nobody can roll again.')) run('endNow', {}, 'The game is over.'); break;
-      case 'startnow': if (confirm(E.isAcc(st()) ? 'Start the game now? Day 1 starts right away: everyone rolls once they finish a daily mission.' : 'Start the game now? Everyone can roll right away.')) run('startNow', {}, 'The game has started.'); break;
+      case 'startnow': if (confirm(E.isAcc(st()) ? 'Start the game now? Day 1 starts right away: everyone rolls once they finish a daily mission.' + accOffNote() : 'Start the game now? Everyone can roll right away.' + accOffNote())) run('startNow', {}, 'The game has started.'); break;
       case 'letin': run('letIn', { id: btn.dataset.id }, 'Let in.'); break;
       case 'dismiss': run('dismiss', { id: btn.dataset.id }); break;
       case 'approvejoin': run('approveJoin', { id: btn.dataset.id }, 'Let in. Their token is on the board.'); break;
@@ -3777,7 +3865,7 @@
         var ls = readStart('newStart'); if (ls === false) break;
         var le = readStart('newEnd'); if (le === false) break;
         var lh = !!($('newHide') && $('newHide').checked), lr = lh ? readStart('newReveal') : null; if (lr === false) break;
-        if (confirm('Start the next game on "' + (b.title || 'the designer board') + '"' + (lh ? ' with the board hidden' + (lr ? ' until ' + startWhen(lr) : '') : ls ? ' with sign-ups open until ' + startWhen(ls) : '') + '?')) run('newGame', { theme: ($('newTheme') && $('newTheme').value) || cur.themeId, board: b, startsAt: ls, endsAt: le && le > (ls || Date.now()) + 3600000 ? le : null, hide: lh, revealAt: lr });
+        if (confirm('Start the next game on "' + (b.title || 'the designer board') + '"' + (lh ? ' with the board hidden' + (lr ? ' until ' + startWhen(lr) : '') : ls ? ' with sign-ups open until ' + startWhen(ls) : '') + '?' + (lh || ls ? '' : accOffNote()))) run('newGame', { theme: ($('newTheme') && $('newTheme').value) || cur.themeId, board: b, startsAt: ls, endsAt: le && le > (ls || Date.now()) + 3600000 ? le : null, hide: lh, revealAt: lr });
         break;
       }
       case 'removeplayer': if (confirm('Take ' + st().players[pid].name + ' off the sign-up list? They can join again while sign-ups are open.')) run('removePlayer', { pid: pid }, 'Removed.'); break;
@@ -3886,6 +3974,9 @@
       }
       var ps = e.target.closest('[data-pass]'); if (ps) { animating = true; store.act('pass', { task: ps.closest('.task').dataset.task }).then(function (r) { celebrateClear(r.cleared || []); }, function (er) { animating = false; fail(er); }); return; }
       if (e.target.closest('#joinBtn')) { openJoin(false); return; }
+      if (e.target.closest('#linkBtn')) { openJoin(true); return; }
+      if (e.target.closest('#accSign') || e.target.closest('#accSwitch')) { accSign(); return; }
+      if (e.target.closest('#accJoin')) { accJoin(); return; }
       if (e.target.closest('a[href*="/auth/login"]')) track('sign-in');
       if (e.target.closest('#logoutBtn')) { track('sign-out'); store.logout(); return; }
       if (e.target.closest('#meTools')) { var sk = $('meTools'); if (sk && sk.classList.contains('me-skull')) { sk.classList.remove('laugh'); void sk.offsetWidth; sk.classList.add('laugh'); setTimeout(function () { sk.classList.remove('laugh'); }, 900); } openHost(); return; }
@@ -4193,6 +4284,7 @@
       renderAll(); if (!maybeSwap()) checkNewClears();
     });
     renderAll();
+    accReturn();
     if (/^#host$/.test(location.hash)) { history.replaceState(null, '', location.pathname + location.search); if (store.isHost) openHost(); }
     if (/^#stats$/.test(location.hash)) { history.replaceState(null, '', location.pathname + location.search); if (store.isHost) openStats(); }
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
