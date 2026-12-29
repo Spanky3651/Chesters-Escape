@@ -47,8 +47,9 @@
 
   // ---- helpers ----------------------------------------------------------------
   var toastT = null;
+  var toastEnd = 0;   // when the one showing goes away
   function toast(msg, kind) {
-    var t = $('toast'); t.textContent = msg; t.className = 'toast show' + (kind ? ' ' + kind : '');
+    var t = $('toast'); t.textContent = msg; t.className = 'toast show' + (kind ? ' ' + kind : ''); toastEnd = Date.now() + 3800;
     clearTimeout(toastT); toastT = setTimeout(function () { t.className = 'toast'; }, 3800);
   }
   // skipAnim: the player tapped the board during their roll, so the rest of the roll plays out at once.
@@ -704,7 +705,7 @@
     if (!p) {
       if (adminCard()) {
         var todo = hostTodo().total;
-        el.innerHTML = '<h2 class="admin-head">' + (store.user ? avatarHtml({ id: 'd' + store.user.id, name: store.user.name, avatar: store.user.avatar }, 'admin-ava') : '') + '<span>' + esc(store.user ? store.user.name : 'Host') + '</span> <span class="admin-badge">Admin</span></h2><p class="lede">You\'re running this game, not playing in it. Runs to approve and the game setup are in Host tools.</p>' +
+        el.innerHTML = '<h2 class="admin-head">' + (store.user ? avatarHtml({ id: 'd' + store.user.id, name: store.user.name, avatar: store.user.avatar }, 'admin-ava') : '') + '<span>' + esc(store.user ? store.user.name : 'Host') + '</span> <span class="admin-badge">Admin</span></h2><p class="lede">You\'re running this game, not playing in it. ' + (E.isAcc(s) ? 'The game setup is in Host tools.' : 'Runs to approve and the game setup are in Host tools.') + '</p>' +
           '<div class="row"><button type="button" class="btn host-btn' + (todo ? ' todo' : '') + '" id="meTools" title="Host tools (H)" aria-keyshortcuts="H"' + (todo ? ' aria-label="Host tools, ' + todo + ' waiting on you"' : '') + '>' + SKULL + '<span>Host tools</span>' + (todo ? '<span class="nav-badge" aria-hidden="true">' + todo + '</span>' : '') + '</button><button type="button" class="btn ghost" id="meHost">User log</button><button type="button" class="btn ghost" id="meStats">Stats</button></div>';
         return;
       }
@@ -714,7 +715,7 @@
         return;
       }
       if (!E.signupsOpen(s)) {
-        el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">You can join as soon as the game starts. Watch your clan Discord for the start.</p>';
+        el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">' + (E.isHidden(s) ? 'You can join once the board is revealed.' : 'You can join as soon as the game starts. Watch your clan Discord for the start.') + '</p>';
       } else if (store.mode === 'live' && !store.user) {
         el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">Sign in with Discord so the game knows which token is yours. You only do this once.</p><a class="btn" href="' + esc(store.loginUrl()) + '">Sign in with Discord</a>';
       } else if (accLogin() && s.status === 'finished') {
@@ -772,13 +773,14 @@
     var pre = s.status === 'signup' ? countdownHtml(s.startsAt) : '', nl = needsLink(p);
     if (nl) {
       el.innerHTML = '<h2>Keep your spot</h2>' + pre + (nl === 'acc' ? '<p class="lede">You\'re on the list, but this game uses your AccSaber login. Sign in once before the start or your spot goes.</p>' + accJoinHtml()
-        : '<p class="lede">You\'re on the list, but this is a map game. Link your BeatLeader profile before the start or your spot goes.</p><button type="button" class="btn" id="linkBtn">Link BeatLeader</button>');
+        : '<p class="lede">You\'re on the list, but this is a map game. ' + (store.asked ? 'You asked the host to keep you in without Discord linked on BeatLeader. They need to approve it before the start, or your spot goes.</p><button type="button" class="btn ghost" id="linkBtn">Link BeatLeader instead</button>' : 'Link your BeatLeader profile before the start or your spot goes.</p><button type="button" class="btn" id="linkBtn">Link BeatLeader</button>'));
       return;
     }
     if (pre && p && p.route) {
       el.innerHTML = '<h2>You\'re signed up</h2>' + pre + '<p class="why">You\'re on the ' + esc(s.board.routeInfo[p.route].name.toLowerCase()) + '. Your first roll unlocks when the countdown ends. ' + (E.isAcc(s) ? 'Come back then, finish an AccSaber daily mission and roll the d4.' : 'Come back then and roll the d4.') + '</p>';
       return;
     }
+    if (pre && !p && E.isHidden(s)) { el.innerHTML = '<h2>Hidden from players</h2>' + pre + '<p class="empty">Sign-ups open when the board is revealed. You set that in Host tools.</p>'; return; }
     if (pre && !p && !E.signupsOpen(s)) { el.innerHTML = '<h2>Sign-ups are closed</h2>' + pre + '<p class="empty">Joining opens when the game starts. Come back then to get a token and pick your route.</p>'; return; }
     if (pre && !p) { el.innerHTML = '<h2>Sign-ups are open</h2>' + pre + '<p class="empty">' + (store.mode === 'live' && !store.canPlay ? 'Once the host lets you in, you can join and pick your route before the start.' : (E.isAcc(s) ? 'Join now and pick your route. Day 1 starts when the countdown ends: finish an AccSaber daily mission to roll.' : 'Join now and pick your route. Everyone rolls for the first time when the countdown ends.')) + '</p>'; return; }
     if (!p) { el.innerHTML = '<h2>Your turn</h2><p class="empty">' + (store.mode === 'live' && !store.canPlay ? 'Once the host lets you in, you can join and get a token on the board.' : 'Join the game to get a token on the board.') + '</p>'; return; }
@@ -1086,7 +1088,7 @@
         var gr = X.grade(pr.acc), song = songFor((e.bsr || [])[0]);
         return { html: '<span class="score-line">' + (gr ? '<span class="grade-chip ' + gr.cls + '" title="' + gr.g + ' rank">' + gr.g + '</span>' : '') + 'Cleared <b>' + (song ? esc(song.name) : '!bsr ' + esc((e.bsr || []).join(' or '))) + '</b> ' + how + detail + rp + '</span>', cls: 'good' };
       }
-      case 'claim': return { html: 'Asked the host to approve a run' + (e.url ? (isBLReplay(e.url) ? replayChip(e.url, e.id) : ' (<a href="' + esc(e.url) + '" target="_blank" rel="noopener">replay</a>)') : '') };
+      case 'claim': return { html: 'Asked the host to approve a run' + (newReplay(e.url) ? (isBLReplay(e.url) ? replayChip(e.url, e.id) : ' (<a href="' + esc(newReplay(e.url)) + '" target="_blank" rel="noopener">replay</a>)') : '') };
       case 'claim-rejected': return { html: 'The host could not confirm that run', cls: 'bad' };
       case 'lost-turn': return { html: 'Sat out this turn', cls: 'bad' };
       case 'escaped': return { html: '<b>' + fw().Bang + '</b> ' + ordinal(e.place) + ' place', cls: 'good' };
@@ -1131,7 +1133,11 @@
   };
   var dockEv = null;
   // BeatLeader's viewer moved to replayer.beatleader.com. Links saved or pasted with an old host get the new one.
-  function newReplay(url) { return String(url || '').replace(/^https:\/\/replay\.beatleader\.(com|xyz)\//, 'https://replayer.beatleader.com/'); }
+  // Anything that isn't a web address comes out empty.
+  function newReplay(url) {
+    url = String(url || '').trim(); if (!/^https?:\/\//i.test(url)) return '';
+    return url.replace(/^https?:\/\/(www\.)?replay\.beatleader\.(com|xyz)(?=[\/?#]|$)\/?/i, 'https://replayer.beatleader.com/');
+  }
   function isBLReplay(url) { return /^https:\/\/replayer\.beatleader\.com\//.test(newReplay(url)); }
   function replayEmbedOK() { return window.matchMedia('(min-width: 900px) and (hover: hover) and (pointer: fine)').matches; }
   function replayChip(url, evId) {
@@ -1831,7 +1837,7 @@
       else if (a && a.daily) { sfx.good(); toast('Daily mission found. Roll the d4!' + wkLine + back, 'good'); }
       else if (a && a.canRoll && !a.bonus) { sfx.good(); toast('You can roll. Roll the d4!' + back, 'good'); }
       else if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved. No finished daily mission yet, so roll the bonus now or keep it and do a daily.', 'good'); }
-      else { toast('Not on AccSaber yet.' + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), ''); if (a) missed(true); }
+      else { toast((store.accRead && store.accRead.down && !accFast() ? 'AccSaber isn\'t answering right now.' : 'Not on AccSaber yet.') + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), ''); if (a) missed(true); }
     }).catch(function (e) { accChecking = false; renderAll(); fail(e); });
   }
   function celebrateClear(cleared) {
@@ -1983,7 +1989,11 @@
     if (!fresh.length) return;
     // Two badges earned at once (First Out and Risk Taker on one roll) each get their toast, one after the other.
     fresh.forEach(function (b, i) {
-      setTimeout(function () { sfx.good(); toast('\uD83C\uDFC5 New badge: ' + b.icon + ' ' + b.name + '. ' + b.desc + '.', 'badge-toast'); track('badge-' + b.id); }, 400 + i * 4000);
+      setTimeout(function show() {
+        // What the player just did gets its answer first; the badge waits for that toast to go.
+        if (toastEnd > Date.now()) { setTimeout(show, toastEnd - Date.now() + 150); return; }
+        sfx.good(); toast('\uD83C\uDFC5 New badge: ' + b.icon + ' ' + b.name + '. ' + b.desc + '.', 'badge-toast'); track('badge-' + b.id);
+      }, 400 + i * 4000);
     });
   }
 
@@ -1992,6 +2002,7 @@
   function openPile(key) {
     var s = st(), L = R.layoutTokens(s, null, store.me), pod = key === 'podium', ids = s.order.filter(function (pid) { return L[pid] && L[pid].pile === key; });
     if (!ids.length) return;
+    closeSpace();
     if (pod) ids.sort(function (a, b) { return s.players[a].finished.place - s.players[b].finished.place; });
     var p0 = s.players[ids[0]], tid = p0.pos >= 0 ? E.routeOf(s, p0)[p0.pos] : null, sp = tid ? s.board.spaces[tid] : null;
     var rank = {}; (s.status === 'finished' && s.final ? s.final : E.ranking(s)).forEach(function (r) { rank[r.pid] = r; });
@@ -2006,6 +2017,7 @@
   }
   function pingToken(pid) {
     var tok = svgEl && svgEl.querySelector('.tok[data-pid="' + cssq(pid) + '"]');
+    if (tok && tok.classList.contains('piled')) { openPile(tok.getAttribute('data-pile')); return; }   // tucked under a "+N"
     if (tok) { tok.classList.remove('ping'); void tok.getBBox(); tok.classList.add('ping'); $('boardWrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   }
   // ---- player card: one player's game in numbers, worked out from the game log ----
@@ -2416,7 +2428,7 @@
     var k = sp.kind && t.kinds[sp.kind];
     var acc = E.isAcc(s);
     var title = k ? k.title : sp.type === 'card' ? 'Card drop' : sp.type === 'map' && !acc ? 'Map space' : sp.type === 'blank' ? 'Turn over' : 'Space';
-    var here = s.order.filter(function (pid) { var p = s.players[pid]; return p.route && p.pos >= 0 && s.board.routes[p.route][p.pos] === id; }).map(function (pid) { return s.players[pid].name; });
+    var here = s.order.filter(function (pid) { var p = s.players[pid]; return p.route && p.pos >= 0 && s.board.routes[p.route][p.pos] === id; }).sort(function (a, b) { var x = s.players[a].finished, y = s.players[b].finished; return x && y ? x.place - y.place : x ? -1 : y ? 1 : 0; }).map(function (pid) { return s.players[pid].name; });
     var steps = []; Object.keys(s.board.routes).forEach(function (r) { var i = s.board.routes[r].indexOf(id); if (i >= 0) steps.push(s.board.routeInfo[r].name + ' space ' + (i + 1)); });
     var html = '<button type="button" class="x" data-close aria-label="Close">&times;</button><h3>' + (k ? k.icon + ' ' : '') + esc(title) + '</h3><div class="fx">' + esc(C.spaceEffectText(sp, acc)) + '</div>';
     if (sp.type === 'warp' && s.board.spaces[sp.to]) html += '<p class="why">Takes you to ' + esc(spaceName(s.board.spaces[sp.to])) + '.</p>';
@@ -2431,7 +2443,7 @@
       pop.style.width = Math.min(320, VW - 16) + 'px';
       var r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
       var x = Math.max(L + 8, Math.min(L + VW - pw - 8, r.left + r.width / 2 - pw / 2));
-      var y = r.bottom + 10; if (y + ph > T + VH - 8) y = r.top - ph - 10;
+      var y = r.bottom + 10; if (y + ph > T + VH - 8 || (sp.type === 'exit' && svgEl.querySelector('.podium-steps') && r.top - ph - 10 >= T + 8)) y = r.top - ph - 10;   // above the exit, off the podium
       y = Math.max(T + 8, Math.min(y, T + VH - ph - 8));
       pop.style.left = x + 'px'; pop.style.top = y + 'px';
     }
@@ -2702,7 +2714,7 @@
           go2.then(function () { track('join'); closeModal(); toast('You\'re in. Good luck!', 'good'); }, function (e) {
             go.disabled = false; go.textContent = linkOnly ? 'Link profile' : 'Join the game';
             var er = body.querySelector('#joinErr'); er.hidden = false; er.textContent = e.message;
-            body.querySelector('#joinAsk').hidden = !(e.code === 'no-link' && store.mode === 'live' && !linkOnly);
+            body.querySelector('#joinAsk').hidden = !(e.code === 'no-link' && store.mode === 'live' && (!linkOnly || !(me() || {}).blId));
           });
         }
         // No Discord on their BeatLeader profile: ask the host to check it's them instead.
@@ -3359,7 +3371,7 @@
     if (rf) {
       var warn = rf.at < (t.since || 0) - 60000 ? ' <b class="ap-bad">Played before they got this map.</b>' : '', other = song && song.hash && rf.hash !== song.hash ? ' <b class="ap-bad">This replay is for a different map.</b>' : '';
       facts.push(['▶️', '<b>' + esc(DIFF_LABEL[rf.diff] || rf.diff) + ' replay</b>, played ' + esc(apClock(rf.at)) + (t.since ? ' <span class="why">(got this map ' + esc(apClock(t.since)) + ')</span>' : '') + warn + other]);
-    } else if (c.url) facts.push(['🔗', 'They sent a link: <a href="' + esc(newReplay(c.url)) + '" target="_blank" rel="noopener">open it</a>.']);
+    } else if (newReplay(c.url)) facts.push(['🔗', 'They sent a link: <a href="' + esc(newReplay(c.url)) + '" target="_blank" rel="noopener">open it</a>.']);
     else facts.push(['⚠️', 'No replay sent. Check their BeatLeader profile, or ask them for one.']);
     if (b && rf) {
       var best = mine[rf.diff];
@@ -3388,7 +3400,7 @@
       if (lb.plays) html += '<p class="why ap-foot">' + lb.plays + ' play' + (lb.plays === 1 ? '' : 's') + ' on BeatLeader' + (lb.top ? '. #1 is ' + esc(lb.top.name) + ' at ' + (lb.top.acc * 100).toFixed(2) + '%' : '') + (lb.partial ? '. Ranks past 300 aren\'t checked' : '') + '.</p>';
       html += '</div>';
     }
-    html += '<div class="ap-sec ap-links">' + (c.url ? '<a class="btn small ghost" href="' + esc(newReplay(c.url)) + '" target="_blank" rel="noopener">▶ Watch replay</a>' : '') +
+    html += '<div class="ap-sec ap-links">' + (newReplay(c.url) ? '<a class="btn small ghost" href="' + esc(newReplay(c.url)) + '" target="_blank" rel="noopener">▶ Watch replay</a>' : '') +
       (lb ? '<a class="btn small ghost" href="https://beatleader.com/leaderboard/global/' + encodeURIComponent(lb.id) + '" target="_blank" rel="noopener">Leaderboard on BeatLeader ↗</a>' : '') +
       (p.blId ? '<a class="btn small ghost" href="https://beatleader.com/u/' + encodeURIComponent(p.blId) + '" target="_blank" rel="noopener">' + esc(p.name) + ' on BeatLeader ↗</a>' : '') + '</div>' +
       '<div class="ap-sec ap-acts"><button type="button" class="btn small good" data-h="approve"' + args + '>Approve</button><button type="button" class="btn small ghost" data-h="reject"' + args + '>Reject</button></div></div>';
@@ -4036,6 +4048,9 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { if ($('replayDock') && !$('replayDock').hidden) { closeReplay(); return; } if (!$('rxPop').hidden) { closeRx(); return; } if (!$('remPop').hidden) closeRem(); else if (!$('modal').hidden) closeModal(); else if (!$('spacePop').hidden) closeSpace(); else if (!$('hostDrawer').hidden) closeHost(); }
       if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('.board-svg .sp')) { e.preventDefault(); openSpace(e.target.closest('.sp').dataset.id, e.target.closest('.sp')); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('.board-svg .podium-steps')) { e.preventDefault(); openPile('podium'); }
     });
     // H opens Host tools, or closes them if they're open (hosts only). Not while typing, with a modifier
     // held, or with a dialog or popup open. Opening goes through the visible skull so it still laughs.

@@ -26,9 +26,11 @@ const HOUR = 3600000, DAY = 86400000;
 const POST_KINDS = ['signups', 'day', 'hour', 'start', 'lastcall', 'end', 'escape', 'leader', 'setback', 'big', 'gate', 'race'];
 const MOMENT_CAP = 8, MOMENT_GAP = 2 * HOUR, SETBACK = 5, BIG_ACC = 0.95, UNDO_KEEP = 5;
 function later(r) { return r === 'nobudget' || r === 'later'; }   // a Discord post to try again next run
-function md(t) { return String(t || '').replace(/([*_~`|>\\])/g, '\\$1'); }
+function md(t) { return String(t || '').replace(/([*_~`|>\\[\]])/g, '\\$1'); }
 // The board's player colors (same list as docs/js/render.js), so a clear's card matches the player's token.
 const COLORS = ['#f2a33a', '#3fd04a', '#4cc9f0', '#f72585', '#b388ff', '#ffd166', '#ff6b6b', '#06d6a0', '#8ecae6', '#e9c46a', '#ff9f1c', '#c77dff'];
+// A link a player typed, kept only when it's a web address (https:// is added when they left it off).
+function webLink(v) { const t = String(v || '').trim().slice(0, 300), m = t.match(/https?:\/\/[^\s<>"]+/i); return m ? m[0] : /^[\w-]+(\.[\w-]+)+([\/?#][^\s]*)?$/.test(t) ? 'https://' + t : ''; }
 function diffName(d, mode) { return E.diffLabel(d, mode); }
 // One BeatLeader score row, cut down to what the game reads. A run's mode (Standard, Lawless, OneSaber) is its leaderboard's modeName.
 function blScore(x) {
@@ -211,12 +213,13 @@ function gameStub(env, clan) { return env.GAME.get(env.GAME.idFromName(clan.game
 // Discord sign-in
 async function authLogin(env, req, url) {
   const ret = url.searchParams.get('return') || env.GAME_PAGE || '';
-  let retOrigin = '';
-  try { retOrigin = new URL(ret).origin; } catch { /* bad url */ }
+  let retOrigin = '', back = '';
+  // Without the part after #: a sign-in in there would be read before the real one.
+  try { const u = new URL(ret); retOrigin = u.origin; back = u.origin + u.pathname + u.search; } catch { /* bad url */ }
   if (!origins(env).includes(retOrigin)) return new Response('That return address is not allowed.', { status: 400 });
   // The game the page was on (if it said), so a sign-in problem can be filed under the right game.
   const want = url.searchParams.get('clan') || '';
-  const state = await sign(env, { r: ret, n: crypto.randomUUID(), c: clans(env).some((c) => c.id === want) ? want : '', exp: Date.now() + 10 * 60 * 1000 });
+  const state = await sign(env, { r: back, n: crypto.randomUUID(), c: clans(env).some((c) => c.id === want) ? want : '', exp: Date.now() + 10 * 60 * 1000 });
   const q = new URLSearchParams({
     client_id: env.DISCORD_CLIENT_ID, response_type: 'code', redirect_uri: url.origin + '/auth/callback',
     scope: clans(env).some((c) => c.guild) ? 'identify guilds' : 'identify', state, prompt: 'none'
@@ -783,6 +786,9 @@ export class Game extends DurableObject {
   }
   routeName(key) { const i = (this.state.board.routeInfo || {})[key]; return (i && i.name) || key; }
   // How many players are on each route, in board order, plus anyone who hasn't picked one.
+  // The sign-up post names the start too, so one that goes out within a day (or an hour) of it stands in for that
+  // countdown post instead of doubling it.
+  postedNear(posted) { const s = this.state, left = posted && s.status === 'signup' && s.startsAt ? s.startsAt - Date.now() : Infinity; return { day: left <= DAY, hour: left <= HOUR }; }
   routeSplit() {
     const s = this.state, out = Object.keys(s.board.routes).map((k) => ({ key: k, name: this.routeName(k), n: 0 }));
     let none = 0;
@@ -838,7 +844,7 @@ export class Game extends DurableObject {
     // AccSaber games play missions, not maps (the board can still carry maps from the board it was made from).
     // Say how much each player plays, not the board's map count, so it doesn't read like every map is required.
     const what = E.isAcc(s) ? (span ? span + ' of AccSaber missions. ' : '') : 'One roll and one map a day' + (span ? ' for ' + span : '') + '. ';
-    return { text: `📣 **Sign-ups are open for ${md(s.title)}!** ${what}Sign up any time before the first roll.`, card: this.pitch(false) };
+    return { text: `📣 **Sign-ups are open for ${md(s.title)}!** ${what}Sign up any time before the first roll.` + (this.postedNear(true).day ? this.needAccLine() : ''), card: this.pitch(false) };
   }
   // The post a day before the start: what the game is, when it runs and everyone who's in so far.
   dayPost() {
@@ -904,8 +910,8 @@ export class Game extends DurableObject {
     const bigNow = () => s.events.filter((e) => e.t === 'cleared' && e.proof && e.proof.acc >= BIG_ACC).map((e) => e.id + ':' + Math.round(e.proof.acc * 10000));
     if (!m.feed || m.feed.game !== s.id) {
       const fresh = !!m.feed;
-      m.feed = { game: s.id, ev: last, big: bigNow(), leader: this.leaderNow(), open: E.signupsOpen(s) && s.status === 'signup', day: false, hour: false, lastcall: false, capDay: null, n: 0, leadDay: null, q: [], nextAt: 0, recapDay: s.day };
-      if (fresh && m.feed.open && this.announcing('signups')) { const p = this.signupsPost(); await this.sendOrKeep(p.text, true, p.card, 'signups'); }
+      m.feed = { game: s.id, ev: last, big: bigNow(), leader: this.leaderNow(), open: E.signupsOpen(s) && s.status === 'signup', ...this.postedNear(false), lastcall: false, capDay: null, n: 0, leadDay: null, q: [], nextAt: 0, recapDay: s.day };
+      if (fresh && m.feed.open && this.announcing('signups')) { Object.assign(m.feed, this.postedNear(true)); const p = this.signupsPost(); await this.sendOrKeep(p.text, true, p.card, 'signups'); }
       return;
     }
     // posts that couldn't go out earlier go first
@@ -919,8 +925,10 @@ export class Game extends DurableObject {
     const queue = (kind, day, line, group, card) => { if (this.announcing(kind)) f.q.push({ kind, day, line, group: group || null, card: card || null }); return true; };
     const postNow = async (kind, text) => !this.announcing(kind) || !later(await this.discordPost(text, false, null, kind));
     // countdowns
+    // Back at a start time whose countdown posts already went out (an undo, or moved back): not again.
+    for (const w of f.was || []) if (s.status === 'signup' && s.startsAt && w.at === s.startsAt) { f.day = f.day || w.day; f.hour = f.hour || w.hour; }
     const open = s.status === 'signup' && E.signupsOpen(s);
-    if (open && !f.open && this.announcing('signups')) { const p = this.signupsPost(); if (later(await this.discordPost(p.text, true, p.card, 'signups'))) return; }
+    if (open && !f.open && this.announcing('signups')) { const p = this.signupsPost(); if (later(await this.discordPost(p.text, true, p.card, 'signups'))) return; Object.assign(f, this.postedNear(true)); }
     f.open = open;
     if (s.status === 'signup' && s.startsAt && !f.day && !E.isHidden(s) && now >= s.startsAt - DAY && now < s.startsAt - HOUR) {
       const d = this.dayPost();
@@ -1371,8 +1379,9 @@ export class Game extends DurableObject {
         case 'askJoin': {
           if (this.accSignin()) return { error: 'This game uses AccSaber sign-in now. Press Sign in with AccSaber to join.' };
           if (!this.joinRule()) return { error: 'This game has no join checks, so you can just join.' };
-          if (!E.signupsOpen(s)) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
-          if (s.players[pid]) return { error: "You're already in this game." };
+          if (!E.signupsOpen(s) && !s.players[pid]) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
+          // On the list from an AccSaber game with no BeatLeader profile yet: they can ask too, to keep their spot.
+          if (s.players[pid] && !this.unlinked(s.players[pid])) return { error: "You're already in this game." };
           const bl = await this.blPlayer(a.blId);
           if (bl.discord === String(user.id)) return { error: 'Your Discord is linked on BeatLeader now, so you can just join.' };
           if (bl.discord) return { error: "That BeatLeader profile is linked to a different Discord account, so the host can't let you in with it.", code: 'other-discord', seen: { profile: bl } };
@@ -1389,8 +1398,8 @@ export class Game extends DurableObject {
         case 'approveJoin': {
           const id = String(a.id || ''), w = this.joinAsks().find((x) => x.id === id), dpid = 'd' + id;
           if (!w) return { error: 'That request is gone.' };
-          if (!E.signupsOpen(s)) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
-          if (s.players[dpid]) return { error: "They're already in the game. Decline the request to clear it." };
+          if (!E.signupsOpen(s) && !s.players[dpid]) return { error: 'Sign-ups are closed until the game starts.', code: 'signups-closed' };
+          if (s.players[dpid] && !this.unlinked(s.players[dpid])) return { error: "They're already in the game. Decline the request to clear it." };
           if (s.order.some((x) => s.players[x].blId === w.blId)) return { error: 'That BeatLeader profile is already in the game.' };
           const bl = await this.blPlayer(w.blId);
           if (bl.discord && bl.discord !== id) return { error: 'That BeatLeader profile is linked to a different Discord account now.' };
@@ -1437,7 +1446,7 @@ export class Game extends DurableObject {
           if (s.players[pid] && s.players[pid].paused === 'bl') await this.blClanCheck([pid]);
           result = { cleared: await this.check(pid), paused: !!(s.players[pid] && s.players[pid].paused) }; break;
         case 'claim': {
-          this.mine(s, pid); result = E.claimTask(s, pid, a.task, { url: String(a.url || '').slice(0, 300) });
+          this.mine(s, pid); result = E.claimTask(s, pid, a.task, { url: webLink(a.url) });
           const p = s.players[pid], t = p.tasks.find((x) => x.id === a.task);
           await this.notifyHosts({ title: p.name + ' played a map', body: 'Says they played !bsr ' + (t ? t.bsr.join(' or ') : '?') + '. Approve it in Host tools.', tag: 'claim-' + pid + '-' + a.task });
           break;
@@ -1500,20 +1509,22 @@ export class Game extends DurableObject {
           let keep = s.order.map((id) => s.players[id]);
           const startsAt = Number(a.startsAt) > Date.now() + 60000 ? Number(a.startsAt) : null;
           const endsAt = Number(a.endsAt) > (startsAt || Date.now()) + 3600000 ? Number(a.endsAt) : null;
-          const revealAt = a.hide && Number(a.revealAt) > Date.now() + 60000 ? Number(a.revealAt) : null;
+          const revealAt = a.hide && Number(a.revealAt) > Date.now() + 60000 ? Number(a.revealAt) : null, now = !(startsAt || a.signup || a.hide);
           if (revealAt && startsAt && revealAt >= startsAt) return { error: 'The reveal has to come before the start time.' };
-          if (!(startsAt || a.signup || a.hide)) await this.adoptLinks(keep);   // starts right away: who signed in with AccSaber before
+          if (now) await this.adoptLinks(keep);   // starts right away: who signed in with AccSaber before
           if (this.state !== s) return { error: 'The next game was already set up.' };   // pressed twice while AccSaber answered
-          this.state = E.createGame({ board, cards: C.cardsFor(themeId), themeId, title: C.gameTitle(themeId, board), settings: s.settings, rng, status: startsAt || a.signup || a.hide ? 'signup' : 'running', startsAt, endsAt });
+          this.state = E.createGame({ board, cards: C.cardsFor(themeId), themeId, title: C.gameTitle(themeId, board), settings: s.settings, rng, status: 'signup', startsAt, endsAt });
+          const g = this.state;
           if (a.hide) E.hide(this.state, true, revealAt);
           // A game that starts right away has no sign-ups left to wait for: whoever lacks its sign-in isn't carried over.
           let out = [];
-          if (this.state.status === 'running') { out = keep.filter((p) => this.unlinked(p)); keep = keep.filter((p) => !out.includes(p)); }
+          if (now) { out = keep.filter((p) => this.unlinked(p)); keep = keep.filter((p) => !out.includes(p)); }
           keep.forEach((p) => { E.addPlayer(this.state, { id: p.id, discordId: p.discordId, name: p.name, avatar: p.avatar, blId: p.blId, ...(p.accId ? { accId: p.accId } : {}) }); if (p.manual) this.state.players[p.id].manual = true; });
-          this.meta.nextCutoff = startsAt || a.signup || a.hide ? null : E.nextCutoff(this.state.settings);
+          this.meta.nextCutoff = null;
           if (this.meta.feed) this.meta.feed.game = null;   // a new game: its sign-up post can go out
           await this.tellUnlinked(out);
-          await this.accVet();   // carried-over players get this game's join checks
+          if (!now) await this.accVet();   // carried-over players get this game's join checks
+          else if (this.state === g) { g.signupsClosed = true; await this.startIt(); }   // no join or sign-ups post while AccSaber answers
           break;
         }
         // Wipe a game that's over: a fresh sign-up board with nobody on it and an empty thread.
@@ -1538,6 +1549,10 @@ export class Game extends DurableObject {
           const at = Number(a.startsAt);
           if (!(at > Date.now() + 60000)) return { error: 'Pick a start time in the future.' };
           if (E.isHidden(s) && (!s.hidden.until || s.hidden.until >= at)) return { error: s.hidden.until ? 'The start has to come after the reveal time.' : 'The board is hidden with no reveal time. Set a reveal time before the start first, or the game would start with nobody signed up.' };
+          if (s.endsAt && s.endsAt < at + HOUR) return { error: 'The game ends before that. Move the end time first.' };
+          // Moved away again: its countdown posts go out for the new time.
+          const f = this.meta.feed;
+          if (f && f.game === s.id) { (f.was = (f.was || []).slice(-9)).push({ at: s.startsAt, day: f.day, hour: f.hour }); if (at - Date.now() > DAY) f.day = false; if (at - Date.now() > HOUR) f.hour = false; }
           s.startsAt = at; s.seq++; break;
         }
         case 'setEnd': {
@@ -1555,11 +1570,9 @@ export class Game extends DurableObject {
         }
         case 'startNow': {
           if (s.status !== 'signup') return { error: 'The game has already started.' };
+          if (s.endsAt && s.endsAt < Date.now() + HOUR) return { error: 'The end time is too close or already past. Move it or clear it first.' };
           await this.dropUnlinked();
-          if (E.isAcc(s)) await this.accRefresh({ force: true }).catch(() => false);   // day 1 counts from here
-          if (!E.startGame(s, Date.now())) return { error: 'The game has already started.' };
-          this.meta.nextCutoff = E.nextCutoff(s.settings);
-          await this.announceStart();
+          if (!(await this.startIt())) return { error: 'The game has already started.' };
           break;
         }
         // who can play
@@ -1637,6 +1650,8 @@ export class Game extends DurableObject {
     if (snap) await this.pushUndo(snap, user);
     await this.save();
     if (this.state.players[pid] && !this.invisible(user)) this.seen(pid);
+    // Hidden while this was under way: the board stays a secret.
+    if (E.isHidden(this.state) && !user.isHost) return { error: 'The next game is still a secret. Watch your clan Discord for the reveal.', code: 'hidden' };
     const out = { result, state: E.publicState(this.state), me: this.state.players[pid] ? pid : null, canPlay: true, online: this.onlineNow(), hall: this.meta.hall || [], admins: this.admins(), asked: this.joinAsks().some((x) => x.id === String(user.id)), accLogin: this.accSignin(), accLink: await this.accLinkName(user), acc: await this.accReadInfo(user) };
     if (user.isHost) { out.joinAsks = this.joinAsks(); out.access = this.access(); out.discord = this.discordInfo(); out.undo = this.undoInfo(); out.hostOut = this.hostOut(user); out.invisible = this.invisible(user); }
     return out;
@@ -1817,6 +1832,9 @@ export class Game extends DurableObject {
     const same = !entry.id && log.find((x) => !x.id && x.code === entry.code && x.game === entry.game && now - x.at < SIGNIN_ALERT_GAP);
     // A repeat keeps the latest connection details (the IP can change between tries).
     if (same) { same.n = (same.n || 1) + 1; same.at = now; for (const k of ['ip', 'isp', 'loc', 'dev', 'err']) { if (entry[k]) same[k] = entry[k]; else delete same[k]; } log.splice(log.indexOf(same), 1); log.unshift(same); } else log.unshift(entry);
+    // One person can't fill the log: past 20 of theirs, their oldest goes.
+    const own = entry.id ? log.filter((x) => x.id === entry.id) : [];
+    if (own.length > 20) log.splice(log.lastIndexOf(own[own.length - 1]), 1);
     if (log.length > SIGNIN_LOG_MAX) log.length = SIGNIN_LOG_MAX;
     let pushed = [];
     const seen = this.meta.signinSeen = this.meta.signinSeen || {};
@@ -1881,9 +1899,10 @@ export class Game extends DurableObject {
   async pushTo(subs, msg) {
     const keys = this.pushKeys();
     if (!keys || !subs.length) return { sent: 0, failed: 0 };
-    // Every theme shows its own character on the notification (docs/img/push/<theme>.png); a game with no theme keeps the logo.
+    // Every theme shows its own character on the notification (docs/img/push/<theme>.png); a game with no theme, or a
+    // hidden one, keeps the logo.
     const tid = this.state && this.state.themeId, th = C.themes[tid] || {};
-    const payload = { title: msg.title, body: msg.body || '', tag: (this.clan().id + '-') + (msg.tag || 'chester'), url: msg.url || this.page('', 'push'), icon: C.themes[tid] ? 'img/push/' + tid + '.png' : '' };
+    const payload = { title: msg.title, body: msg.body || '', tag: (this.clan().id + '-') + (msg.tag || 'chester'), url: msg.url || this.page('', 'push'), icon: C.themes[tid] && !E.isHidden(this.state) ? 'img/push/' + tid + '.png' : '' };
     const gone = new Set(); let sent = 0, failed = 0;
     await Promise.all(subs.map(async (sub) => {
       try {
@@ -1922,14 +1941,18 @@ export class Game extends DurableObject {
     const list = (this.meta.push = this.meta.push || []);
     const sub = body && body.subscription;
     if (op === 'subscribe') {
-      if (!sub || !/^https:\/\//.test(sub.endpoint || '') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return { error: 'That device did not give a usable subscription.' };
+      if (!sub || !/^https:\/\//.test(sub.endpoint || '') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth
+        || [[sub.endpoint, 1500], [sub.keys.p256dh, 200], [sub.keys.auth, 100]].some(([v, n]) => typeof v !== 'string' || v.length > n)) return { error: 'That device did not give a usable subscription.' };
       const label = String(body.label || 'Device').slice(0, 60), origin = String(body.origin || '');
       // The same device turning the bell on at the other address (old GitHub page vs beatsabergames.com) replaces its
       // copy from there, so nobody gets every notification twice. Copies saved before addresses were kept count as the first one.
       const first = origins(this.env)[0] || '';
       this.meta.push = list.filter((x) => x.endpoint !== sub.endpoint && !(origin && x.uid === user.id && x.label === label && (x.origin || first) !== origin));
       this.meta.push.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, uid: user.id, name: user.name, label, origin, tz: validZone(body.tz), at: Date.now() });
-      if (this.meta.push.length > 100) this.meta.push.shift();
+      // At most 8 devices each (their oldest goes first), so one person can't push everyone else off the list.
+      const own = this.meta.push.filter((x) => x.uid === user.id);
+      if (own.length > 8) this.meta.push = this.meta.push.filter((x) => x !== own[0]);
+      if (this.meta.push.length > 200) this.meta.push.shift();
       await this.save();
       return { ok: true, devices: this.meta.push.filter((x) => x.uid === user.id).length };
     }
@@ -2081,12 +2104,19 @@ export class Game extends DurableObject {
   // Each player's AccSaber sign-in, encrypted, at 'acctok:<discord id>': { id, iv, ct }, id being the AccSaber player it
   // belongs to. With it the game reads that player's own missions, which show a finished one long before the public list.
   // AccSaber swaps the refresh token on every use, so the new one is saved before anything else happens with it.
-  async accTokPut(uid, accId, tok) {
+  // gen: a refresh passes the count it started from (accTokGen, one up for every sign-in). If the player signed in again
+  // since, even in the moment this takes to encrypt, that one stays and this isn't saved.
+  async accTokPut(uid, accId, tok, gen) {
+    const G = (this.accTokGen = this.accTokGen || {});
+    if (gen === undefined) G[uid] = (G[uid] || 0) + 1;
     delete (this.accOwnAt || {})[uid];
     if (!tok || !tok.at) { await this.ctx.storage.delete('acctok:' + uid); return; }
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(uid + '|' + accId) }, await accKey(this.env), enc.encode(JSON.stringify(tok)));
+    if (gen === undefined) G[uid]++;   // again as it's saved: a refresh that began while this was encrypting gives way too
+    else if ((G[uid] || 0) !== gen) return false;
     await this.ctx.storage.put('acctok:' + uid, { id: accId, iv, ct: new Uint8Array(ct) });
+    return String(iv);
   }
   async accTokGet(uid) {
     const v = await this.ctx.storage.get('acctok:' + uid); if (!v || !v.ct) return null;
@@ -2120,6 +2150,7 @@ export class Game extends DurableObject {
     return (busy[uid] = this.accOwnRead(uid, pid, opts).catch(() => ({ found: false })).finally(() => { delete busy[uid]; }));
   }
   async accOwnRead(uid, pid, opts) {
+    const gen = (this.accTokGen || {})[uid] || 0;
     let tok = await this.accTokGet(uid);
     if (!tok || tok.id !== E.accIdOf(this.state.players[pid])) return { found: false };
     const now = Date.now(), o = (this.accOwnAt[uid] = { ...(this.accOwnAt[uid] || {}), at: now });
@@ -2134,7 +2165,8 @@ export class Game extends DurableObject {
       if (!t || !t.access_token) return down();
       const next = { ...accKeep(t), rt: String(t.refresh_token || tok.rt) }, cur = await this.accTokGet(uid);
       if (!cur || cur.tag !== tok.tag) return { found: false };   // signed in again meanwhile: that one is newer
-      await this.accTokPut(uid, tok.id, next); this.accOwnAt[uid] = o; tok = await this.accTokGet(uid);
+      const tag = await this.accTokPut(uid, tok.id, next, gen); if (!tag) return { found: false };
+      this.accOwnAt[uid] = o; tok = { ...next, id: tok.id, tag };
       list = await this.accMine(next.at);
       if (list === 401) { await this.accTokDrop(uid, tok.tag); return { found: false }; }
     }
@@ -2466,10 +2498,19 @@ export class Game extends DurableObject {
   }
 
   // Day rollover at the cutoff, plus a BeatLeader sweep for everyone still on a map.
+  // Starts the game now, from sign-ups. AccSaber mode: day 1 counts from the missions read here.
+  async startIt() {
+    const s = this.state;
+    if (E.isAcc(s)) await this.accRefresh({ force: true }).catch(() => false);
+    if (this.state !== s || !E.startGame(s, Date.now())) return false;
+    this.meta.nextCutoff = E.nextCutoff(s.settings);
+    await this.announceStart();
+    return true;
+  }
   async announceStart() {
     if (!this.announcing('start')) return;
     const s = this.state, n = s.order.length, sp = this.routeSplit(), fields = [{ name: '👥 Players', value: String(n), inline: true }];
-    if (sp.routes.length) fields.push({ name: '🛤️ Routes', value: sp.routes.map((r) => r.n + ' ' + r.name.replace(/ route$/i, '')).join(', '), inline: true });
+    if (sp.routes.length) fields.push({ name: '🛤️ Routes', value: sp.routes.map((r) => r.n + ' ' + r.name.replace(/ route$/i, '')).join(', ') + (sp.none ? `, ${sp.none} not picked yet` : ''), inline: true });
     if (s.endsAt) fields.push({ name: '🏁 Ends', value: `<t:${sec(s.endsAt)}:D>`, inline: true });
     const weekly = ' One roll a day, plus a saved bonus roll for your first weekly mission each AccSaber week.';
     const reset = E.isAcc(s) ? weekly + (this.meta.nextCutoff ? ` The daily roll resets with AccSaber's missions at <t:${sec(this.meta.nextCutoff)}:t> each day.` : '')
@@ -2557,7 +2598,7 @@ export class Game extends DurableObject {
       await this.dropUnlinked();
       // AccSaber mode: the last mission counts before the start, so day 1 starts from them.
       if (E.isAcc(s)) await this.accRefresh({ force: true, at: s.startsAt - 1000 }).catch(() => false);
-      if (!E.startGame(s, now)) return;
+      if (!E.startGame(s, Math.max(now, s.startsAt))) return;   // it can run a second early, which at the Monday reset is still last week
       this.meta.nextCutoff = E.nextCutoff(s.settings, now + 1000); this.dirty = true;
       await this.announceStart();
     } else if (s.status === 'running' && this.meta.nextCutoff && now >= this.meta.nextCutoff - 1000) {
@@ -2589,8 +2630,6 @@ export class Game extends DurableObject {
     if (E.isAcc(s)) await this.accPushFlush().catch(() => {});   // pushes a busy run couldn't send
     if (s.status === 'signup' && (this.budget == null || this.budget >= 20)) await this.accVet().catch(() => {});
     if (s.status === 'running' && (this.budget == null || this.budget >= 20)) await this.blClanSweep().catch(() => {});
-    // A day cut short (the November 2026 clock change): bonus rolls for whoever missed it, once.
-    if (s.status === 'running' && E.makeUpShortDay(s, 1) != null) this.dirty = true;
     // A new map list for a running game: swap it in even if nobody has opened the page yet.
     this.syncMaps();
     await this.remind(now);

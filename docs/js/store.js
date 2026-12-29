@@ -312,8 +312,9 @@
     if (!m) return;
     try { t = decodeURIComponent(m[1]); } catch (e) {}
     history.replaceState(null, '', location.pathname + location.search);
-    var who = whoIs(t), was = token() ? whoIs(token()) : {}, mine = startedLogin() || (who.id && who.id === was.id);
-    if (!who.id) return;
+    var who = whoIs(t), was = token() ? whoIs(token()) : {}, mine = startedLogin();
+    // Already signed in as this player: keep that sign-in while it's good, so a made-up link can't sign them out.
+    if (!who.id || (!mine && who.id === was.id && !(was.exp < Date.now()))) return;
     if (mine || root.confirm('Finish signing in as ' + String(who.name || '').replace(/\s+/g, ' ').slice(0, 40) + '?\n\nOnly press OK if you just signed in with Discord yourself. If someone sent you this link, press Cancel.')) setToken(t);
   }
   // Middle click and Open in new tab (its menu) start a sign-in too.

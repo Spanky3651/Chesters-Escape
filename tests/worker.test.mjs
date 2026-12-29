@@ -1534,6 +1534,71 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     g.meta.joinAsks = [{ id: '5', game: g.state.id }]; assert.strictEqual(g.joinAsks().length, 0); assert(/AccSaber/.test((await g.act(U('5'), 'askJoin', { blId: 'bl5' })).error));
     ok('no noise from map games, the sender of a bad link is logged, and posts stay short');
   }
+  {
+    // fixes from the review after the first GenX AccSaber game
+    const HOUR = 3600e3, feedOn = (g) => { delete g.discordFeed; delete g.announceStart; g.out = []; g.announcing = () => true; g.discordPost = async (t, l, c, kind) => { g.out.push(kind + ': ' + t + JSON.stringify(c || '')); return { ok: true, status: 200 }; }; g.sendOrKeep = async (t, l, c, kind) => { g.out.push(kind + ': ' + t + JSON.stringify(c || '')); }; };
+    const kinds = (g) => g.out.map((p) => p.split(':')[0]);
+    clock = Date.UTC(2026, 11, 29, 18);
+    // a short first day gives nobody a free roll
+    USERS = { s1: user('s1') }; ACC = { daily: { s1: 5 }, weekly: {} };
+    let g = await game(); await signIn(g, '81', 's1'); await g.act(U('81'), 'join', {}); await g.act(U('81'), 'route', { route: 'longer' });
+    let r = await g.act(HOST, 'startNow', {}); assert(!r.error); clock = g.meta.nextCutoff; await g.alarm(); clock += 60e3; await g.alarm();
+    assert(g.state.day === 2 && !g.state.players.d81.extraRoll && !E.canRoll(g.state, 'd81').ok, 'day 1 was 10 hours: no free roll');
+    // the start can't be moved past the end, and Start now can't start a game that's about to end
+    g = await game(); g.state.startsAt = clock + 24 * HOUR; g.state.endsAt = clock + 72 * HOUR;
+    assert(/ends before/.test((await g.act(HOST, 'schedule', { startsAt: clock + 120 * HOUR })).error)); assert.strictEqual(g.state.startsAt, clock + 24 * HOUR);
+    g.state.startsAt = null; g.state.endsAt = clock - HOUR; assert(/end time/.test((await g.act(HOST, 'startNow', {})).error)); assert.strictEqual(g.state.status, 'signup');
+    // starting the next game right away reads the counts, starts properly and posts
+    USERS = { s2: user('s2') }; ACC = { daily: { s2: 5 }, weekly: { s2: 1 } }; g = await game(); await signIn(g, '82', 's2'); await g.act(U('82'), 'join', {});
+    g.state.status = 'finished'; feedOn(g); g.meta.feed = { game: g.state.id, ev: 0 }; clock += 4 * 60e3; const rf = g.accRefresh; g.accRefresh = async (o) => { await g.discordFeed(); return rf.call(g, o); };   // the alarm comes by meanwhile
+    r = await g.act(HOST, 'newGame', {}); g.accRefresh = rf; assert(!r.error, r.error);
+    let p = g.state.players.d82; assert(g.state.status === 'running' && p.acc.base === 5 && g.meta.nextCutoff > clock, 'counts read at the start');
+    assert.deepStrictEqual(kinds(g), ['start']); assert(/1 not picked yet/.test(g.out[0]), g.out[0]);
+    ACC.daily.s2 = 6; clock += 4 * 60e3; g.accAt = 0; g.accOwnAt = {}; await g.act(U('82'), 'verify', {}); assert(E.accDaily(g.state, p), 'an early daily counts');
+    // one join post when the reveal is close to the start; a postponed start gets its countdown posts again
+    g = await game({ startsAt: clock + 3 * HOUR }); g.meta.feed = { game: 'old' }; E.hide(g.state, true, null); feedOn(g); await g.discordFeed(); assert.deepStrictEqual(kinds(g), []);
+    await g.act(HOST, 'hide', { on: false }); await g.discordFeed(); assert.deepStrictEqual(kinds(g), ['signups'], 'no second join post beside it');
+    clock += 2.5 * HOUR; await g.discordFeed(); assert.deepStrictEqual(kinds(g), ['signups', 'hour']);
+    r = await g.act(HOST, 'schedule', { startsAt: clock + 72 * HOUR }); assert(!r.error, r.error); clock += 50 * HOUR; await g.discordFeed(); clock += 21.5 * HOUR; await g.discordFeed();
+    assert.deepStrictEqual(kinds(g), ['signups', 'hour', 'day', 'hour'], 'the new time gets its own');
+    g = await game({ startsAt: clock + 20 * HOUR }); feedOn(g); g.meta.feed = null; await g.discordFeed(); await g.discordFeed(); assert.deepStrictEqual(kinds(g), ['day']);
+    await g.act(HOST, 'schedule', { startsAt: clock + 72 * HOUR }); r = await g.act(HOST, 'undo', {}); assert(!r.error, r.error); await g.discordFeed(); assert.deepStrictEqual(kinds(g), ['day'], 'an undo does not post it again');
+    // a start at the Monday reset that runs a moment early is already the new AccSaber week
+    clock = Date.UTC(2027, 0, 3, 20); USERS = { s3: user('s3') }; ACC = { daily: { s3: 5 }, weekly: { s3: 1 } }; const mon = Date.UTC(2027, 0, 4, 4);
+    g = await game({ startsAt: mon }); await signIn(g, '83', 's3'); await g.act(U('83'), 'join', {}); g.accAt = 0; await g.accRefresh({ force: true }); ACC.weekly.s3 = 2; clock = mon - 500; await g.catchUp(clock);
+    assert(g.state.status === 'running' && !g.state.players.d83.accBonus, 'last week\'s weekly gives no bonus');
+    // moved onto the exit by the host: finished, not stuck needing a 0
+    p = g.state.players.d83; E.chooseRoute(g.state, 'd83', 'longer'); g.state.settings.exactRoll = true; r = await g.act(HOST, 'setpos', { pid: 'd83', pos: E.exitIndex(g.state, p) }); assert(p.finished && p.finished.place === 1, JSON.stringify(r.error));
+    ok('starting, scheduling and host moves: no free rolls, no instant endings, no doubled posts');
+
+    // notifications: size limits, and nobody can push others off the list
+    g = await game(); g.pushKeys = () => ({}); const sub = (n, more = {}) => ({ subscription: { endpoint: 'https://push.test/' + n, keys: { p256dh: 'k', auth: 'a', ...more } } });
+    assert(!(await g.pushOp(U('90'), 'subscribe', sub('host'))).error);
+    assert((await g.pushOp(U('91'), 'subscribe', sub('x', { p256dh: 'x'.repeat(5000) }))).error && (await g.pushOp(U('91'), 'subscribe', sub('y'.repeat(3000)))).error && (await g.pushOp(U('91'), 'subscribe', sub('z', { auth: {} }))).error);
+    assert.strictEqual(g.meta.push.length, 1, 'nothing oversized is kept');
+    for (let i = 0; i < 120; i++) await g.pushOp(U('91'), 'subscribe', sub('n' + i));
+    assert(g.meta.push.some((x) => x.uid === '90') && g.meta.push.filter((x) => x.uid === '91').length === 8 && g.meta.push.some((x) => /n119$/.test(x.endpoint)), 'eight devices each, the newest');
+    // a hidden game's push doesn't show the secret theme, and an action still under way when it's hidden sends no board
+    g.state.startsAt = null; await signIn(g, '92', 's3'); const slow = g.accCheck; g.accCheck = async (...x) => { E.hide(g.state, true, null); return slow.apply(g, x); };
+    r = await g.act(U('92'), 'join', {}); assert(!r.state && r.code === 'hidden', JSON.stringify(Object.keys(r))); g.accCheck = slow;
+    // one person's failures can't push everyone else's out of the log
+    g.meta.signinLog = []; await g.logSignin({ id: '5', name: 'A', code: 'acc-clan' }); for (let i = 0; i < 130; i++) await g.logSignin({ id: '6', name: 'B', code: 'acc-state' });
+    assert(g.meta.signinLog.filter((x) => x.id === '6').length === 20 && g.meta.signinLog.some((x) => x.id === '5'));
+    ok('notification list, hidden boards and the sign-in log hold up against one bad player');
+
+    // an AccSaber-only player carried into a map game can ask the host to keep their spot
+    g = await game({ map: true }); g.joinRule = () => 'bl'; E.addPlayer(g.state, { id: 'd95', discordId: '95', name: 'Acc only', accId: 'a95' }); E.chooseRoute(g.state, 'd95', 'riskier');
+    g.blPlayer = async () => ({ id: 'bl95', name: 'Acc only', discord: '', clans: [] }); g.clanErr = async () => null; g.state.signupsClosed = true;   // their spot is theirs, closed or not
+    r = await g.act(U('95'), 'askJoin', { blId: 'bl95' }); assert(!r.error, r.error); r = await g.act(HOST, 'approveJoin', { id: '95' }); assert(!r.error, r.error);
+    p = g.state.players.d95; assert(p.blId === 'bl95' && p.manual && p.route === 'riskier' && !g.unlinked(p)); assert(/already in/.test((await g.act(U('95'), 'askJoin', { blId: 'bl95' })).error));
+    // only web links are kept with a run, and a name can't turn into a link in a post
+    p.tasks = [{ id: 't1', bsr: ['1a'] }, { id: 't2', bsr: ['1a'] }, { id: 't3', bsr: ['1a'] }];
+    await g.act(U('95'), 'claim', { task: 't1', url: 'javascript:alert(1)//https://x.y/' }); await g.act(U('95'), 'claim', { task: 't2', url: 'replay.beatleader.com?scoreId=7' }); await g.act(U('95'), 'claim', { task: 't3', url: 'here: https://replay.beatleader.com/?scoreId=1 ok' });
+    assert.deepStrictEqual(p.claims.map((c) => c.url), ['https://x.y/', 'https://replay.beatleader.com?scoreId=7', 'https://replay.beatleader.com/?scoreId=1']);
+    p.name = '[Free](https://evil.test)'; g.state.status = 'running'; g.state.settings.oneFinishPerDay = false; feedOn(g); g.meta.feed = null; await g.discordFeed(); p.pos = E.exitIndex(g.state, p) - 1; p.tasks = []; E.setPosition(g.state, 'd95', p.pos + 1); await g.discordFeed();
+    assert(g.out.length && !g.out.some((x) => /[^\\]\]\(https/.test(x.split('{')[0])), g.out.join('\n'));
+    ok('keeping a spot by asking the host, and safe links');
+  }
   globalThis.fetch = base;
 }
 console.log('worker timing tests passed');

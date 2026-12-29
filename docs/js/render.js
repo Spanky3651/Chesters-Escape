@@ -902,8 +902,11 @@
       var room = 3 + spot.rows * POD.cols, most = Math.max.apply(null, up.map(function (pid) { return s.players[pid].finished.place; }));
       // Too many to stand: the last spot becomes the "+N" badge.
       var shown = most > room ? room - 1 : room, end = podFan(shown - 3);
+      // You always show: past the last spot you take it, and whoever had it goes under the badge.
+      var mine = up.indexOf(me) >= 0 && s.players[me].finished.place > shown ? s.players[me].finished.place - 1 : -1;
+      var seat = function (pid) { var k = s.players[pid].finished.place - 1; return mine < 0 ? k : pid === me ? shown - 1 : k === shown - 1 ? mine : k; };
       up.forEach(function (pid) {
-        var k = s.players[pid].finished.place - 1, f = k < 3 ? { dx: [0, -1, 1][k] * POD.w, dy: 1 - POD.h[k] - POD.r } : podFan(Math.min(k, shown) - 3);
+        var k = seat(pid), f = k < 3 ? { dx: [0, -1, 1][k] * POD.w, dy: 1 - POD.h[k] - POD.r } : podFan(Math.min(k, shown) - 3);
         out[pid] = { x: spot.x + f.dx, y: spot.y + f.dy + (k < 3 ? 0 : POD.gap), r: k < 3 ? POD.r : POD.fr, n: up.length, pile: 'podium', podium: spot, cx: spot.x + end.dx - 21, cy: spot.y + POD.gap + end.dy + 20 };
         if (k >= shown) out[pid].hidden = true;
       });
@@ -956,7 +959,7 @@
     var onPod = Object.keys(pos).filter(function (pid) { return pos[pid].podium; }), steps = svg.querySelector('.podium-steps');
     if (!onPod.length) { if (steps) steps.remove(); }
     else {
-      if (!steps) layer.insertAdjacentHTML('beforebegin', '<g class="podium-steps" data-pile="podium" role="button">' + podiumSvg(pos[onPod[0]].podium) + '</g>');
+      if (!steps) layer.insertAdjacentHTML('beforebegin', '<g class="podium-steps" data-pile="podium" role="button" tabindex="0">' + podiumSvg(pos[onPod[0]].podium) + '</g>');
       svg.querySelector('.podium-steps').setAttribute('aria-label', 'Podium. ' + onPod.length + ' finished. See who');
     }
     var defsEl = svg.querySelector('defs');

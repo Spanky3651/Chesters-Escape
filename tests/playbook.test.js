@@ -281,6 +281,10 @@ for (const id of Object.keys(C.themes)) {
       need(s.order.length - up.length === (n > 18 ? n - 17 : 0), id, n + ' finished: wrong number tucked into the badge');
       for (const p of up) for (const q of Object.values(b.spaces)) need(Math.abs(L[p].x - q.x) >= 29 + L[p].r || Math.abs(L[p].y - q.y) >= 29 + L[p].r, id, n + ' finished: a token covers space ' + q.id);
       for (const p of up) for (const q of up) if (p < q) need(Math.hypot(L[p].x - L[q].x, L[p].y - L[q].y) > 20, id, n + ' finished: tokens on top of each other');
+      for (const me of ['p0', 'p' + (n - 1)]) {   // your own token always shows, and the rest still add up
+        const M = R.layoutTokens(s, null, me), seen = s.order.filter((p) => !M[p].hidden); need(!M[me].hidden && seen.length === up.length, id, n + ' finished: your own token is hidden');
+        need(new Set(seen.map((p) => M[p].x + ',' + M[p].y)).size === seen.length, id, n + ' finished: two tokens in one spot');
+      }
       if (n >= 3) need(L.p0.y < L.p1.y && L.p1.y < L.p2.y && L.p1.x < L.p0.x && L.p0.x < L.p2.x, id, '1st goes up in the middle, 2nd left, 3rd right');
       if (n >= 5) need(L.p3.x === spot.x && L.p4.x < spot.x, id, '4th goes in the middle, 5th to the left');
     }

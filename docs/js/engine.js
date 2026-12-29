@@ -996,7 +996,8 @@
     p.pos = Math.max(-1, Math.min(last, pos));
     if (p.finished && p.pos < last) { p.finished = null; s.finishOrder = s.finishOrder.filter(function (x) { return x !== pid; }); renumberFinish(s); }
     emit(s, p, { t: 'host-move', from: from, to: p.pos });
-    if (opts && opts.apply) { var ctx = { steps: [], depth: 0 }; land(s, p, 'roll', ctx); }
+    // On the exit they've finished: left there without it, Exact roll would need a 0 and they'd be stuck.
+    if (p.route && ((opts && opts.apply) || (p.pos === last && !p.finished && s.status === 'running'))) { var ctx = { steps: [], depth: 0 }; land(s, p, 'roll', ctx); }
     return p;
   }
 
@@ -1174,28 +1175,6 @@
     }
   }
 
-  // A day that ended far too early (the first day of the November 2026 Beaters game lasted one hour,
-  // because it started an hour before the clocks fell back): everyone still racing who didn't roll in
-  // it gets one bonus roll, once. Returns how many got one, or null when there's nothing to make up.
-  function makeUpShortDay(s, day) {
-    if (s.status !== 'running' || s.day <= day) return null;
-    s.madeUp = s.madeUp || [];
-    if (s.madeUp.indexOf(day) >= 0) return null;
-    var started = null, ended = null;
-    s.events.forEach(function (e) {
-      if (day === 1 && e.t === 'begin' && started == null) started = e.at;
-      if (e.t === 'day' && e.day === day && started == null) started = e.at;
-      if (e.t === 'day' && e.day === day + 1 && ended == null) ended = e.at;
-    });
-    if (started == null || ended == null || ended - started >= 20 * 3600000) return null;
-    var rolled = {}; s.events.forEach(function (e) { if (e.t === 'roll' && e.day === day) rolled[e.pid] = 1; });
-    var got = s.order.filter(function (pid) { var p = s.players[pid]; return !p.finished && !rolled[pid]; });
-    got.forEach(function (pid) { s.players[pid].extraRoll = true; });
-    s.madeUp.push(day);
-    emit(s, null, { t: 'made-up', day: day, minutes: Math.round((ended - started) / 60000), n: got.length, pids: got });
-    return got.length;
-  }
-
   // The board moves to a new map list while the game runs. Every map and blocker space gets its
   // new song, the bonus pool is replaced, and every open map follows: a space's map becomes that
   // space's new song, a bonus map becomes a new bonus map. Clears already logged stay as they are.
@@ -1259,7 +1238,7 @@
   }
 
   var E = {
-    VERSION: VERSION, makeUpShortDay: makeUpShortDay, swapMaps: swapMaps, DEFAULTS: DEFAULTS,
+    VERSION: VERSION, swapMaps: swapMaps, DEFAULTS: DEFAULTS,
     createGame: createGame, swapCards: swapCards, sameCards: sameCards, addPlayer: addPlayer, accIdOf: accIdOf, removePlayer: removePlayer, clearPlayers: clearPlayers, react: react, reactor: reactor, REACTIONS: REACTIONS, LEGACY_REACTIONS: LEGACY_REACTIONS, signupsOpen: signupsOpen, isHidden: isHidden, hide: hide, reveal: reveal, chooseRoute: chooseRoute,
     canRoll: canRoll, swapRepeats: swapRepeats, canLifeline: canLifeline, lifeLeft: lifeLeft, LIFELINES: LIFELINES, roll: roll, advanceDay: advanceDay, unpause: unpause, giveWeekly: giveWeekly, blClanSeen: blClanSeen, isAcc: isAcc, accWeek: accWeek, accDaily: accDaily, accUpdate: accUpdate, accOwn: accOwn,
     completeTask: completeTask, claimTask: claimTask, rejectClaim: rejectClaim, matchScores: matchScores, improveClears: improveClears, diffLabel: diffLabel, fillModes: fillModes, assumeStandard: assumeStandard,

@@ -1478,7 +1478,8 @@ main.gate.lp { display: block; min-height: 0; padding: 28px 20px 40px; }
   .lp-wrap h2 { font-size: 24px; }
   .lp-wrap h2.lpb-h { font-size: 34px; }
   .lpb-cta .btn { width: 100%; }
-  .lp-steps,   .lp-clan { flex-direction: column; align-items: stretch; }
+  .lp-steps { grid-template-columns: 1fr; }
+  .lp-clan { flex-direction: column; align-items: stretch; }
   .lp-clan { padding: 22px 18px; }
 }
 
