@@ -858,17 +858,64 @@
   // PILE_AT or more becomes a pile: a few tokens fanned over the space (yours on top) and a
   // "+N" badge; the rest are tucked under it and listed when the pile is tapped.
   var PILE_AT = 6, FAN = [[-9, -6], [9, -6], [-5, 8], [8, 8]];
+
+  // Finished players stand on a podium in the open space by the exit: 1st up in the middle, 2nd and 3rd beside, and
+  // the rest in a half circle in front (4th in the middle, then left, right, further out, POD.cols to a row).
+  var POD = { w: 37, h: [46, 32, 20], r: 16.5, fr: 12, cols: 5, step: 26.4, row: 30, rows: 3, gap: 27 };
+  function podFan(i) { var c = i % POD.cols, side = c % 2 ? -1 : 1, n = Math.ceil(c / 2); return { dx: side * n * POD.step, dy: Math.floor(i / POD.cols) * POD.row - n * n * 2.9 }; }
+  // Where the podium goes: the first spot beside the exit where it covers no space and stays on the board, with as many
+  // rows in front as fit. Decided from the board alone, so it never moves during a game. { x, y (its floor), rows }, or
+  // null when a board has no room there, and finished players then share the exit like any other space.
+  function podiumSpot(b) {
+    var ids = Object.keys(b.spaces), ex = ids.map(function (k) { return b.spaces[k]; }).filter(function (q) { return q.type === 'exit'; })[0];
+    if (!ex) return null;
+    var solid = ids.map(function (k) { return b.spaces[k]; }).concat(Object.keys(b.starts || {}).map(function (k) { return b.starts[k]; }));
+    var half = 2 * POD.step + POD.fr * 1.12 + 3, top = POD.h[0] + 2 * POD.r + 5;
+    var free = function (x0, y0, x1, y1) { return x0 >= 3 && y0 >= 3 && x1 <= 997 && y1 <= 997 && solid.every(function (q) { return x1 <= q.x - 30 || x0 >= q.x + 30 || y1 <= q.y - 30 || y0 >= q.y + 30; }); };
+    for (var rows = POD.rows; rows > 0; rows--) {
+      var low = POD.gap + (rows - 1) * POD.row + POD.fr + 5;
+      for (var side = 0; side < 2; side++) for (var i = 0; i < 5; i++) {
+        var x = ex.x + [25, -25, 0, 50, -50][i], y = side ? ex.y - 36 - low : ex.y + 126;
+        if (free(x - half, y - top, x + half, y + low)) return { x: x, y: y, rows: rows };
+      }
+    }
+    return null;
+  }
+  // The three steps, 2nd left, 1st middle, 3rd right. A step nobody has reached yet waits empty.
+  function podiumSvg(P) {
+    var MC = [['#ffd873', '#EF9F27', '#a8650a', '#412402'], ['#f1f4f9', '#C9CED6', '#8b929d', '#2C2C2C'], ['#f39a72', '#D85A30', '#8f3413', '#fff']], w = POD.w, lip = 6;
+    var o = '<ellipse cx="' + P.x + '" cy="' + (P.y + 2) + '" rx="65" ry="9" fill="#000" opacity=".5"/>';
+    [[1, -1], [2, 1], [0, 0]].forEach(function (q) {
+      var c = MC[q[0]], h = POD.h[q[0]], x = P.x + q[1] * w - w / 2, y = P.y - h, fs = Math.min(23, (h - lip) * .95);
+      o += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + c[1] + '" stroke="#1a1d18" stroke-width="1.7"/>' +
+        '<rect x="' + (x + w - 7) + '" y="' + (y + lip) + '" width="7" height="' + (h - lip) + '" fill="' + c[2] + '" opacity=".45"/>' +
+        '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + lip + '" fill="' + c[0] + '"/>' +
+        '<text x="' + (x + w / 2) + '" y="' + (y + lip + (h - lip) / 2 + fs * .36).toFixed(1) + '" text-anchor="middle" font-family="Atkinson Hyperlegible, Arial, sans-serif" font-weight="700" font-size="' + fs.toFixed(1) + '" fill="' + c[3] + '">' + (q[0] + 1) + '</text>';
+    });
+    return o;
+  }
   function layoutTokens(s, overrides, me) {
-    var groups = {};
+    var groups = {}, spot = podiumSpot(s.board), out = {};
+    // A finisher being animated (an override) is still on the way: they step up once it's over.
+    var up = spot ? s.order.filter(function (pid) { var q = s.players[pid]; return q.route && q.finished && q.finished.place && !(overrides && overrides[pid]); }) : [];
+    if (up.length) {
+      var room = 3 + spot.rows * POD.cols, most = Math.max.apply(null, up.map(function (pid) { return s.players[pid].finished.place; }));
+      // Too many to stand: the last spot becomes the "+N" badge.
+      var shown = most > room ? room - 1 : room, end = podFan(shown - 3);
+      up.forEach(function (pid) {
+        var k = s.players[pid].finished.place - 1, f = k < 3 ? { dx: [0, -1, 1][k] * POD.w, dy: 1 - POD.h[k] - POD.r } : podFan(Math.min(k, shown) - 3);
+        out[pid] = { x: spot.x + f.dx, y: spot.y + f.dy + (k < 3 ? 0 : POD.gap), r: k < 3 ? POD.r : POD.fr, n: up.length, pile: 'podium', podium: spot, cx: spot.x + end.dx - 21, cy: spot.y + POD.gap + end.dy + 20 };
+        if (k >= shown) out[pid].hidden = true;
+      });
+    }
     s.order.forEach(function (pid) {
-      var p = s.players[pid]; if (!p.route) return;
+      var p = s.players[pid]; if (!p.route || out[pid]) return;
       var xy = overrides && overrides[pid] ? overrides[pid] : tokenXY(s, p);
       var key = Math.round(xy.x) + ',' + Math.round(xy.y);
       (groups[key] = groups[key] || []).push({ pid: pid, x: xy.x, y: xy.y });
     });
     // Finished players sit in podium order (1st first, then 2nd, 3rd...), everyone else after them.
     function place(pid) { var f = s.players[pid].finished; return f && f.place ? f.place : 999; }
-    var out = {};
     Object.keys(groups).forEach(function (k) {
       var g = groups[k].sort(function (a, b) { return place(a.pid) - place(b.pid); }), n = g.length;
       if (n >= PILE_AT) {
@@ -903,8 +950,15 @@
     var crowded = {};
     Object.keys(pos).forEach(function (a) {
       var A = pos[a]; if (A.n !== 1) return;
-      crowded[a] = Object.keys(pos).some(function (b) { var B = pos[b]; return b !== a && Math.abs(B.x - A.x) < 74 && B.y - A.y > -10 && B.y - A.y < 72; });
+      crowded[a] = Object.keys(pos).some(function (b) { var B = pos[b]; return b !== a && !B.podium && Math.abs(B.x - A.x) < 74 && B.y - A.y > -10 && B.y - A.y < 72; });
     });
+    // the podium's steps, under every token
+    var onPod = Object.keys(pos).filter(function (pid) { return pos[pid].podium; }), steps = svg.querySelector('.podium-steps');
+    if (!onPod.length) { if (steps) steps.remove(); }
+    else {
+      if (!steps) layer.insertAdjacentHTML('beforebegin', '<g class="podium-steps" data-pile="podium" role="button">' + podiumSvg(pos[onPod[0]].podium) + '</g>');
+      svg.querySelector('.podium-steps').setAttribute('aria-label', 'Podium. ' + onPod.length + ' finished. See who');
+    }
     var defsEl = svg.querySelector('defs');
     s.order.forEach(function (pid) {
       var p = s.players[pid]; if (!p.route) return;
@@ -927,8 +981,8 @@
       if (p.avatar) inner += '<image href="' + esc(pic(p.avatar)) + '" x="' + (-r) + '" y="' + (-r) + '" width="' + (2 * r) + '" height="' + (2 * r) + '" clip-path="url(#' + clipId + ')" preserveAspectRatio="xMidYMid slice" onerror="this.remove()"/>';
       if (me) inner += '<circle r="' + (r + 6.5) + '" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="4 4" class="me-ring"/>';
       // Finished: a place badge on the bottom-left (the online dot sits bottom-right, the crown top-right).
-      // Gold, silver and bronze for the podium, plain gray after that.
-      if (p.finished && p.finished.place) {
+      // Gold, silver and bronze for the podium, plain gray after that. On the podium the steps already say 1 to 3.
+      if (p.finished && p.finished.place && !(L.podium && p.finished.place < 4)) {
         var pl = p.finished.place, MEDAL = [['#EF9F27', '#412402'], ['#C9CED6', '#2C2C2C'], ['#D85A30', '#fff']];
         var mc = MEDAL[pl - 1] || ['#5E5E5E', '#fff'], br = Math.max(6.5, r * .42), bx = (-r * .74).toFixed(1), by = (r * .74).toFixed(1);
         inner += '<g class="place-badge" transform="translate(' + bx + ',' + by + ')"><circle r="' + br.toFixed(1) + '" fill="' + mc[0] + '" stroke="#1a1d18" stroke-width="1.5"/><text y="' + (br * .36).toFixed(1) + '" text-anchor="middle" font-family="Atkinson Hyperlegible, Arial, sans-serif" font-weight="700" font-size="' + (br * (pl > 9 ? .95 : 1.15)).toFixed(1) + '" fill="' + mc[1] + '">' + pl + '</text></g>';
@@ -942,9 +996,12 @@
       g.classList.toggle('piled', !!L.hidden);
       if (L.pile) g.setAttribute('data-pile', L.pile); else g.removeAttribute('data-pile');
       if (!opts.noMove) g.style.transform = 'translate(' + L.x + 'px,' + L.y + 'px)';
-      if (me) layer.appendChild(g);  // draw on top
+      if (me && !L.podium) layer.appendChild(g);  // draw on top
     });
-    if (opts.me) { var mine = layer.querySelector('[data-pid="' + cssEsc(opts.me) + '"]'); if (mine) layer.appendChild(mine); }   // yours on top
+    // On the podium each token goes over the one to its left, so nobody (your ring included) covers a place badge.
+    var line = onPod.sort(function (a, b) { return pos[a].x - pos[b].x; }).map(function (pid) { return layer.querySelector('.tok[data-pid="' + cssEsc(pid) + '"]'); }), last = Array.prototype.filter.call(layer.querySelectorAll('.tok'), function (g) { return line.indexOf(g) >= 0; });
+    if (last.some(function (g, i) { return g !== line[i]; })) line.forEach(function (g) { layer.appendChild(g); });
+    if (opts.me && !(pos[opts.me] && pos[opts.me].podium)) { var mine = layer.querySelector('[data-pid="' + cssEsc(opts.me) + '"]'); if (mine) layer.appendChild(mine); }   // yours on top
     // a "+N" badge on every pile, drawn over the tokens
     Array.prototype.forEach.call(layer.querySelectorAll('.pile-badge'), function (b) { b.remove(); });
     var piles = {};
@@ -960,7 +1017,7 @@
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
 
   root.CGRender = { mark: mark, artFx: function (theme) { return theme && ART_FX[theme.id] || null; },
-    board: board, placeTokens: placeTokens, layoutTokens: layoutTokens, tokenXY: tokenXY,
+    board: board, placeTokens: placeTokens, layoutTokens: layoutTokens, podiumSpot: podiumSpot, tokenXY: tokenXY,
     playerColor: playerColor, initials: initials, pic: pic, chester: chester, taco: taco, hero: hero, dieIcon: function () { return DIE_ICON; }, setFavicon: setFavicon, cardArt: cardArt, isImg: isImg, faviconSvg: faviconSvg, hatFor: hatFor, label: label, esc: esc
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1429,8 +1429,10 @@
     var b = s.board, idx = function (p, spaceId) { return b.routes[p.route] ? b.routes[p.route].indexOf(spaceId) : -1; };
     var firstId = dayEvs[0].id;
     var pos = E.positionsBefore(s, firstId);   // rewind to the start of that day
-    var at = {}, xy = function () { var o = {}; Object.keys(at).forEach(function (pid) { o[pid] = posXY(s.players[pid], at[pid]); }); return o; };
-    Object.keys(pos).forEach(function (pid) { at[pid] = pos[pid]; });
+    // out: finished before this stretch, or during it once it's been shown. They stand on the podium; everyone else is
+    // where they were.
+    var at = {}, out = {}, xy = function () { var o = {}; Object.keys(at).forEach(function (pid) { if (!out[pid]) o[pid] = posXY(s.players[pid], at[pid]); }); return o; };
+    Object.keys(pos).forEach(function (pid) { at[pid] = pos[pid]; var q = s.players[pid]; if (q && q.finished && q.route && pos[pid] === E.exitIndex(s, q)) out[pid] = true; });
     replaying = true; replayStop = false; animating = true; closeSpace();
     var zone = document.querySelector('.board-zone'); zone.classList.add('replaying');
     $('replayBtn').hidden = true; $('replayCap').hidden = false;
@@ -1439,7 +1441,7 @@
     placeTokens(xy());
     var hop = function (pid, to, fly) {
       if (replayStop) return Promise.resolve();
-      at[pid] = to; var tok = svgEl.querySelector('.tok[data-pid="' + pid + '"]');
+      at[pid] = to; delete out[pid]; var tok = svgEl.querySelector('.tok[data-pid="' + pid + '"]');
       if (tok) { tok.classList.toggle('fly', !!fly); tok.classList.remove('hop'); void tok.getBBox(); if (!fly) tok.classList.add('hop'); }
       placeTokens(xy()); var o = xy(); camTo(o[pid], isPhone() ? 2 : 1.45);
       if (fly) sfx.land(); else sfx.hop();
@@ -1469,7 +1471,7 @@
         if (e.t === 'host-move') { cap(name + 'was moved by the host'); return hop(e.pid, e.to, true); }
         if (e.t === 'host-reset') { cap(name + 'was reset by the host'); return hop(e.pid, -1, true); }
         if (e.t === 'pass') { if (x) { cap(name + x.html); FX.pop(svgEl, posXY(p, at[e.pid]), 'Passed!', 'gold'); return wait(900); } }
-        if (e.t === 'escaped') { cap(name + x.html); FX.burst(svgEl, posXY(p, last), '#ffd34d'); if (ownFx().palace) FX.palace(svgEl, ownFx().palace); return wait(1400); }
+        if (e.t === 'escaped') { cap(name + x.html); FX.burst(svgEl, posXY(p, last), '#ffd34d'); if (ownFx().palace) FX.palace(svgEl, ownFx().palace); return wait(900).then(function () { if (p.finished) { out[e.pid] = true; placeTokens(xy()); } return wait(500); }); }
         if (e.t === 'card' || e.t === 'skip' || (e.t === 'task' && e.bonus) || e.t === 'land') { if (x) { cap(name + x.html); return wait(900); } }
       });
     });
@@ -1988,17 +1990,18 @@
   // Every badge with what it's for. Earned ones (for this player) light up; the rest show how to get them.
   // Everyone in a pile of tokens, from tapping the pile or its "+N" badge.
   function openPile(key) {
-    var s = st(), L = R.layoutTokens(s, null, store.me), ids = s.order.filter(function (pid) { return L[pid] && L[pid].pile === key; });
+    var s = st(), L = R.layoutTokens(s, null, store.me), pod = key === 'podium', ids = s.order.filter(function (pid) { return L[pid] && L[pid].pile === key; });
     if (!ids.length) return;
+    if (pod) ids.sort(function (a, b) { return s.players[a].finished.place - s.players[b].finished.place; });
     var p0 = s.players[ids[0]], tid = p0.pos >= 0 ? E.routeOf(s, p0)[p0.pos] : null, sp = tid ? s.board.spaces[tid] : null;
     var rank = {}; (s.status === 'finished' && s.final ? s.final : E.ranking(s)).forEach(function (r) { rank[r.pid] = r; });
     var on = onlineMap();
     track('pile');
-    modal(ids.length + ' players here', '<p class="lede">' + (sp ? esc(R.label(sp, theme())) : 'At the start, waiting for their first roll.') + '</p><ul class="pile-list">' +
+    modal(pod ? ids.length + (ids.length === 1 ? ' player ' : ' players ') + fw().did : ids.length + ' players here', '<p class="lede">' + (pod ? 'In the order they finished. Tap a name for their game.' : sp ? esc(R.label(sp, theme())) : 'At the start, waiting for their first roll.') + '</p><ul class="pile-list">' +
       ids.map(function (pid) {
         var p = s.players[pid], r = rank[pid];
         return '<li><button type="button" data-pile-pid="' + esc(pid) + '"' + (pid === store.me ? ' class="me"' : '') + '><span class="ava-wrap' + (on[pid] ? ' online' : '') + '">' + avatarHtml(p, 'ava') + '</span><b>' + esc(p.name) + (pid === store.me ? ' <i>(you)</i>' : '') + '</b>' +
-          '<span class="chip ' + (p.route === 'riskier' ? 'risk' : 'long') + '">' + (p.route === 'riskier' ? 'Riskier' : 'Longer') + '</span>' + (r ? '<span class="pl-place">' + ordinal(r.place) + '</span>' : '') + '</button></li>';
+          '<span class="chip ' + (p.route === 'riskier' ? 'risk' : 'long') + '">' + (p.route === 'riskier' ? 'Riskier' : 'Longer') + '</span>' + (pod || r ? '<span class="pl-place">' + ordinal(pod ? p.finished.place : r.place) + '</span>' : '') + '</button></li>';
       }).join('') + '</ul>', null, { cls: 'pile', focusClose: true });
   }
   function pingToken(pid) {
@@ -2665,7 +2668,7 @@
   function howTile(sp) {
     if (!svgEl) return '<span class="hw-tile"></span>';
     var c = svgEl.cloneNode(true);
-    ['.tokens', '.hl', '.fxl', '.atmo', '.prev', '.bfx', '.sky-fx', '.sky-night', '.moon'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
+    ['.tokens', '.podium-steps', '.hl', '.fxl', '.atmo', '.prev', '.bfx', '.sky-fx', '.sky-night', '.moon'].forEach(function (q) { Array.prototype.forEach.call(c.querySelectorAll(q), function (n) { n.remove(); }); });
     Array.prototype.forEach.call(c.querySelectorAll('.sp'), function (n) { n.classList.remove('sel', 'lit', 'mine'); n.setAttribute('tabindex', '-1'); n.removeAttribute('role'); });
     c.setAttribute('viewBox', (sp.x - 37) + ' ' + (sp.y - 37) + ' 74 74');
     c.setAttribute('class', 'hw-tile'); c.setAttribute('aria-hidden', 'true'); c.removeAttribute('role'); c.removeAttribute('aria-label');
@@ -4021,7 +4024,7 @@
         return;
       }
       var pb = e.target.closest('[data-pcard-board]'); if (pb) { closeModal(); pingToken(pb.getAttribute('data-pcard-board')); return; }
-      var pl = e.target.closest('.board-svg .pile-badge, .board-svg .tok[data-pile]'); if (pl) { openPile(pl.getAttribute('data-pile')); return; }
+      var pl = e.target.closest('.board-svg .pile-badge, .board-svg .podium-steps, .board-svg .tok[data-pile]'); if (pl) { openPile(pl.getAttribute('data-pile')); return; }
       var ppid = e.target.closest('[data-pile-pid]'); if (ppid) { closeModal(); openPlayer(ppid.getAttribute('data-pile-pid')); return; }
       var tk = e.target.closest('.board-svg .tok');
       if (tk) { var tp = st().players[tk.getAttribute('data-pid')], tid = tp && tp.route && tp.pos >= 0 && st().board.routes[tp.route][tp.pos]; if (tid) { openSpace(tid, tk); return; } }

@@ -1182,7 +1182,7 @@ html.sw-in::after { content: ''; position: fixed; inset: 0; z-index: 9000; backg
 /* ---- token piles (6 or more on one space) ---- */
 .board-svg .tok.piled { display: none; }
 .board-svg .tok[data-pile] { cursor: pointer; }
-.board-svg .pile-badge { cursor: pointer; }
+.board-svg .pile-badge, .board-svg .podium-steps { cursor: pointer; }
 .board-svg .pile-badge circle { fill: var(--accent); stroke: #000; stroke-width: 2.5; }
 .board-svg .pile-badge text { font: 800 12.5px var(--ui); fill: var(--accent-ink); pointer-events: none; }
 .board-svg .pile-badge:hover circle { filter: brightness(1.15); }

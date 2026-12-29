@@ -260,6 +260,39 @@ for (const id of Object.keys(C.themes)) {
 }
 
 // ---- Fair routes on Taco's Lunar New Year ----------------------------------------------------------------------
+// Finished players stand on a podium by the exit (render.js layoutTokens). It must fit every board without covering a
+// space, never move during a game, and a board with no room keeps the shared exit space.
+{
+  const R = globalThis.CGRender, boards = Object.keys(C.themes).map((id) => [id, C.boardFor('', id)]);
+  for (const id of Object.keys(C.themes)) if (C.themes[id].accBoard) boards.push([id + ' AccSaber', C.boardFor('', id, true)]);
+  const game = (b, n, extra) => {
+    const s = E.createGame({ board: b, cards: C.cardsFor('cemetery'), themeId: 'cemetery', title: 't' });
+    for (let i = 0; i < n + (extra || 0); i++) {
+      E.addPlayer(s, { id: 'p' + i, name: 'P' + i }); const p = s.players['p' + i]; p.route = i % 2 ? 'riskier' : 'longer';
+      if (i < n) { p.finished = { place: i + 1, day: 9 }; p.pos = E.exitIndex(s, p); }
+    }
+    s.order.reverse();   // sign-up order must not matter
+    return s;
+  };
+  for (const [id, b] of boards) {
+    const spot = R.podiumSpot(b); need(!!spot && spot.rows === 3, id, 'no room for the podium by the exit'); if (!spot) continue;
+    for (const n of [1, 3, 8, 18, 25]) {
+      const s = game(b, n), L = R.layoutTokens(s, null, null), up = s.order.filter((p) => !L[p].hidden);
+      need(s.order.length - up.length === (n > 18 ? n - 17 : 0), id, n + ' finished: wrong number tucked into the badge');
+      for (const p of up) for (const q of Object.values(b.spaces)) need(Math.abs(L[p].x - q.x) >= 29 + L[p].r || Math.abs(L[p].y - q.y) >= 29 + L[p].r, id, n + ' finished: a token covers space ' + q.id);
+      for (const p of up) for (const q of up) if (p < q) need(Math.hypot(L[p].x - L[q].x, L[p].y - L[q].y) > 20, id, n + ' finished: tokens on top of each other');
+      if (n >= 3) need(L.p0.y < L.p1.y && L.p1.y < L.p2.y && L.p1.x < L.p0.x && L.p0.x < L.p2.x, id, '1st goes up in the middle, 2nd left, 3rd right');
+      if (n >= 5) need(L.p3.x === spot.x && L.p4.x < spot.x, id, '4th goes in the middle, 5th to the left');
+    }
+    // on the way (animated) or still racing: not on the podium
+    const s = game(b, 2, 1), ex = R.tokenXY(s, s.players.p1), L = R.layoutTokens(s, { p1: ex }, null);
+    need(L.p0.podium && !L.p1.podium && L.p1.x === ex.x && L.p1.y === ex.y && !L.p2.podium, id, 'a finisher being animated stays on the exit until it ends');
+  }
+  const tight = JSON.parse(JSON.stringify(C.boardFor('', 'cemetery'))), ex = Object.values(tight.spaces).find((q) => q.type === 'exit');
+  for (let y = -190; y <= 190; y += 65) for (let x = -40; x <= 160; x += 65) if (x || y) tight.spaces['z' + x + y] = { id: 'z' + x + y, type: 'blank', x: ex.x + x, y: ex.y + y };
+  need(R.podiumSpot(tight) === null, 'full board', 'the podium went over spaces');
+  const L = R.layoutTokens(game(tight, 3), null, null); need(!L.p0.podium && !L.p0.pile && Math.hypot(L.p0.x - ex.x, L.p0.y - ex.y) < 30, 'full board', 'finishers share the exit when there is no room');
+}
 // Five players on each route, 600 games: neither route should own 1st place or the podium. The plain board gives the
 // Riskier route about 95% of 1st places and 78% of the podium; this theme's spaces bring that to about 65% and 51%.
 {
