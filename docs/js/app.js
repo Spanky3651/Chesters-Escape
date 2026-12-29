@@ -717,7 +717,7 @@
       if (!E.signupsOpen(s)) {
         el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">' + (E.isHidden(s) ? 'You can join once the board is revealed.' : 'You can join as soon as the game starts. Watch your clan Discord for the start.') + '</p>';
       } else if (store.mode === 'live' && !store.user) {
-        el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">Sign in with Discord so the game knows which token is yours. You only do this once.</p><a class="btn" href="' + esc(store.loginUrl()) + '">Sign in with Discord</a>';
+        el.innerHTML = '<h2>' + fw().join + '</h2><p class="lede">Sign in with Discord so the game knows which token is yours.</p><a class="btn" href="' + esc(store.loginUrl()) + '">Sign in with Discord</a>';
       } else if (accLogin() && s.status === 'finished') {
         el.innerHTML = '<h2>This game is over</h2><p class="lede">You can join the next one when its sign-ups open.</p>' +
           (store.mode === 'live' && store.user ? '<p class="why">Signed in to Discord as ' + esc(store.user.name) + '. <button type="button" class="btn link" id="logoutBtn">Sign out</button></p>' : '');
@@ -1834,14 +1834,14 @@
         else { toast('Nothing new on AccSaber yet.', ''); missed(false); }
       }
       else if (a && rolled) {
-        if (wk) { sfx.good(); toast('Weekly mission found. Your bonus roll is saved: roll it now or keep it for another day.' + back, 'good'); }
+        if (wk) { sfx.good(); toast('Weekly mission found. Your bonus roll is saved' + (gateStuck(st(), me()) ? '. The gate is closed until tomorrow, so keep it for another day.' : ': roll it now or keep it for another day.') + back, 'good'); }
         else if (back) { sfx.good(); toast('Daily mission found.' + back, 'good'); }
         else if (dailies() > d0) { sfx.good(); toast('Daily mission found. You\'re at ' + a.lifelines + ' of ' + E.LIFELINES + ' lifelines, so there\'s nothing to earn back today.', 'good'); }
         else { toast('Nothing new on AccSaber yet.', ''); missed(false); }
       }
       else if (a && a.daily) { sfx.good(); toast('Daily mission found. Roll the d4!' + wkLine + back, 'good'); }
       else if (a && a.canRoll && !a.bonus) { sfx.good(); toast('You can roll. Roll the d4!' + back, 'good'); }
-      else if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved. No finished daily mission yet, so roll the bonus now or keep it and do a daily.', 'good'); }
+      else if (wk) { sfx.good(); toast('Weekly mission found: bonus roll saved. No finished daily mission yet' + (gateStuck(st(), me()) ? ', and the gate is closed until tomorrow, so keep it for another day.' : ', so roll the bonus now or keep it and do a daily.'), 'good'); }
       else { toast((store.accRead && store.accRead.down && !accFast() ? 'AccSaber isn\'t answering right now.' : 'Not on AccSaber yet.') + (a && a.bonus ? ' Your weekly bonus roll is still saved.' : ''), ''); if (a) missed(true); }
     }).catch(function (e) { accChecking = false; renderAll(); fail(e); });
   }

@@ -18,11 +18,11 @@ Copy the closest existing theme and change it. Chester themes have no `family` (
    - `stuck`: the Stuck! reaction drawing for its back-to-start spot: `grave`, `snowgrave`, `mud`, `snowdrift`, `sand`, `rabbithole`, `bus`, `letters` or `peonies`. A new kind of spot needs its own drawing in `STUCK` in `docs/js/fx.js`.
    - Optional: `look` (reuse another theme's look), `hat`, `hero`, `deck` (picture cards), `mapSet`, `art`, `artHero`, `artLayers` (pieces of the art that move, like branches and lanterns; the art needs plain background behind them), `shot`. Moving water, glows and a sky with fireworks and a day and night go in `ART_FX` in `docs/js/render.js`. `spaces` changes what a few spaces of the built-in board do for this theme only (never map, blocker or exit spaces); it applies to new games and sign-ups, not running games. `accBoard` is a function that returns a whole board of the theme's own (like LumberJack's for Snowy), used in AccSaber games only
 2. **Card wording** in `WORDS` in `content.js` (20 cards), unless the theme has its own `deck`.
-3. **Discord picture**: `thumb` (a square image in `docs/img/themes/`), or `artHero` for Taco themes. Without one, posts show the Beat Saber Games logo.
+3. **Discord picture**: `thumb`, a square image in `docs/img/themes/`, at least 256x256 and made for Discord. The tests fail a new theme without one.
 4. **Board look** in `docs/js/render.js`, `LOOKS.<look>` (sky, fence, decorations, tile colors). Skip if it reuses another look.
 5. **Colors** in `docs/css/game.css`: a `body[data-theme="<look>"]` block (page colors and the title color). Skip if it reuses another look.
 6. **Every theme**: a notification icon at `docs/img/push/<id>.png` (192x192, the theme's character).
-7. **Map set** (Taco games): add it to `MAP_SETS` and set `mapSet`.
+7. **Map set** (Taco games): add it to `MAP_SETS` and set `mapSet`. Without one, the game plays the clan's default songs (`maps` in `worker/wrangler.toml`), not songs picked for the theme.
 8. **New family only**: its finish words (escape, finish, made it...) as a set in `FINISH_WORDS` in `content.js`. Shared code never writes these words itself; the tests fail any that does.
 
 ## Things that follow on their own
@@ -34,6 +34,6 @@ Copy the closest existing theme and change it. Chester themes have no `family` (
 
 ## Before players see it
 
-- Look at it in the demo (open `docs/index.html` from your PC), Host tools theme picker, and How to play.
+- Look at it in the demo (open `docs/index.html?demo=1` from your PC), Host tools theme picker, and How to play.
 - Send a Discord test post from Host tools, Alerts, and check the picture and title.
 - Bump `?v=` and `data-updated` as usual, then push.

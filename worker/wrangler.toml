@@ -37,7 +37,7 @@ ACC_CLIENT_ID = "db1dabc3-2a7f-4c22-99be-778f73a1a1f9"
 #   color    optional #rrggbb: the circle that fills the screen when someone switches to this game (default blue)
 #   guild    the Discord server ID (empty lets anyone sign in)
 #   game     the name the game is stored under. GenX keeps "main", the game that's already running.
-#   theme    theme for a brand-new game (cemetery, christmas, thanksgiving, taco-thanksgiving, taco-christmas)
+#   theme    theme for a brand-new game: any theme id in docs/js/content.js (taco-... ones for a Taco clan)
 #   webhook  name of the secret holding that clan's Discord channel webhook
 #   maps     songs on the board (a map set from content.js); a theme with its own set wins. Empty = the original songs
 #   hosts    optional extra host Discord IDs for this clan only (comma separated)
@@ -75,7 +75,7 @@ webhook = "DISCORD_WEBHOOK_URL_BEATERS"
 # Secrets (set with: npx wrangler secret put NAME)
 #   DISCORD_CLIENT_ID      from the Discord developer portal, OAuth2 page
 #   DISCORD_CLIENT_SECRET  same page
-#   SESSION_SECRET         any long random string
+#   SESSION_SECRET         any long random string. Changing it signs everyone out of Discord and AccSaber
 #   ACC_CLIENT_SECRET      the AccSaber app's secret (AccSaber games' sign-in fails without it)
 #   DISCORD_WEBHOOK_URL    optional, GenX's game channel webhook for posting results
 #   DISCORD_WEBHOOK_URL_BEATERS  optional, the same for the Beaters server
