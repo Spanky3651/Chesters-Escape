@@ -18,15 +18,17 @@ Board games for Beat Saber clans. Roll a d4 once a day, move your token, and pla
 - **Blocker spaces:** you stop until you play their map.
 - **Card drops:** draw a card. Some help, some hurt, some add a bonus map.
 - **Event spaces** can push you ahead, send you back or cost you a turn.
-- If a card or event moves you onto a map, play it. It never chains into another card or event.
-- Every roll ends with a map. If your turn stops on a space without one, you get a bonus map. A Safe space is the only break.
+- If a card or event moves you onto a map, play it. It never chains into another card or event, though shortcuts and currents still carry you.
+- Every roll ends with a map. If your turn stops on a space without one, you get a bonus map. Safe and Turn over spaces are the only breaks.
 - First one to the finish wins. Everyone else keeps playing for their place.
-- Only one player can escape per day. If someone already got out today, you wait at the gate and walk out on your next roll.
+- Until the top 3 are out, only one player can escape per day. If someone already got out today, you wait at the gate and walk out on your next roll. Finished players stand on a podium by the exit, and tapping it lists them in finishing order.
 - A game can have an end date. When it hits, the standings freeze: escaped players by place, then everyone else by how close they got.
 
 Turn on roll reminders on your phone and the game nudges you in the evening if your roll or map is still waiting. Missed a day? Hit **Replay** on the board to watch everyone's moves from the last day, and the page tells you what happened while you were away.
 
 If you played a map and it doesn't show up (for example a replay that wasn't a new personal best), tap **I played it** and the host can approve it.
+
+**Get the maps** at the top of the page gives you every map on the board as a playlist. Player cards show the badges each person has earned, and the **Hall of fame** keeps the clan's finished games.
 
 ## A new theme every game
 
@@ -34,13 +36,13 @@ If you played a map and it doesn't show up (for example a replay that wasn't a n
 | :---: | :---: | :---: | :---: |
 | Taco's Christmas | Chester's Escape | Taco's Halloween | Taco's Summer |
 
-Themes swap the board art, event names and card text, so the same game can run as a Halloween, Thanksgiving, Christmas or summer game.
+Themes swap the board art, event names and card text, so the same game can run as a Halloween, Thanksgiving, Christmas or summer game. A snowy winter theme brings LumberJack's AccScape board to AccSaber games.
 
 ## One game per clan
 
 Each clan Discord server gets its own game, with its own board, players and theme. Sign in with Discord and you land in your clan's game. If you're in more than one of the clan servers, you pick a game the first time and can switch any time with the server icons at the top of the page. A clan can also bring its own songs: the Beaters board plays hummingbird's 50 picks, spread so both routes get the same average song length and density.
 
-A game can also run in AccSaber mode, where finishing an AccSaber daily mission unlocks your roll instead of a map.
+A game can also run in AccSaber mode. There are no maps to play on the board: finishing one AccSaber daily mission unlocks your roll for that day. After signing in with Discord, press **Sign in with AccSaber** and your name, picture, clan check and missions come from there. Your first weekly mission each week saves a bonus roll, and three lifelines cover days when the dailies are too hard (finish both dailies in one day to earn one back). **Check my missions** looks for a mission you just finished.
 
 **Running a Beat Saber clan?** [Message MSploit on Discord](https://discord.com/users/909550896571113492) about setting up a game for your server.
 
@@ -50,8 +52,8 @@ A game can also run in AccSaber mode, where finishing an AccSaber daily mission 
 
 ## Card editor
 
-The designer's **Cards** tab lets anyone rewrite a theme's 20 cards and its event space names and add their own card pictures, with a live preview of each card. What a card does stays locked. Download the card pack and send the file to the host. The designer follows the clan game you're signed in to, so its themes and saved boards are for that game only.
+The designer's **Cards** tab lets anyone rewrite a theme's cards and its event space names and add their own card pictures, with a live preview of each card. What a card does stays locked. Download the card pack and send the file to the host. The designer follows the clan game you're signed in to, so its themes and saved boards are for that game only.
 
 ## Built with
 
-Map info from [BeatSaver](https://beatsaver.com). Scores from [BeatLeader](https://beatleader.com).
+Map info from [BeatSaver](https://beatsaver.com). Scores from [BeatLeader](https://beatleader.com). Missions for AccSaber games from [AccSaber](https://accsaber.com).
