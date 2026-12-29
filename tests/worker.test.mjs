@@ -1571,6 +1571,12 @@ const logs = (w) => JSON.stringify(Object.values(w.games).map((g) => [g.meta.sig
     p = g.state.players.d83; E.chooseRoute(g.state, 'd83', 'longer'); g.state.settings.exactRoll = true; r = await g.act(HOST, 'setpos', { pid: 'd83', pos: E.exitIndex(g.state, p) }); assert(p.finished && p.finished.place === 1, JSON.stringify(r.error));
     ok('starting, scheduling and host moves: no free rolls, no instant endings, no doubled posts');
 
+    // a Discord sign-in lasts 14 days, and the 60-day ones from before are asked to sign in again
+    { const env = { SESSION_SECRET: 's3cret', ALLOWED_ORIGINS: SITE, CLANS: { genx: { name: 'GenX', game: 'main' } }, GAME: { idFromName: (n) => n, get: () => ({ getState: async () => ({ mine: true }) }) } };
+      const { createHmac } = await import('node:crypto'), tokenFor = (days, d = 14) => { const b = Buffer.from(JSON.stringify({ id: '7', name: 'P', clans: ['genx'], ...(d ? { d } : {}), exp: clock + days * 24 * HOUR })).toString('base64url'); return b + '.' + createHmac('sha256', 's3cret').update(b).digest('base64url'); };
+      const who = async (days, d) => (await W.fetch(new Request('https://game.test/api/state?clan=genx', { headers: { authorization: 'Bearer ' + tokenFor(days, d) } }), env, { waitUntil() {} })).status;
+      assert.strictEqual(await who(14), 200); assert.strictEqual(await who(50, 0), 403); assert.strictEqual(await who(3, 0), 403, 'nor in its last days'); assert.strictEqual(await who(-1), 403); }
+
     // notifications: size limits, and nobody can push others off the list
     g = await game(); g.pushKeys = () => ({}); const sub = (n, more = {}) => ({ subscription: { endpoint: 'https://push.test/' + n, keys: { p256dh: 'k', auth: 'a', ...more } } });
     assert(!(await g.pushOp(U('90'), 'subscribe', sub('host'))).error);

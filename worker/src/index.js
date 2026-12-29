@@ -22,6 +22,9 @@ const E = globalThis.CGEngine;
 const C = globalThis.CGContent;
 const CHECK_EVERY = 15 * 60 * 1000;
 const HOUR = 3600000, DAY = 86400000;
+// How long a Discord sign-in lasts. Which clan servers a player is in is read when they sign in, so this is also how
+// long someone who left or was removed from a server can keep playing.
+const SESSION_DAYS = 14;
 // Discord posts the host can switch on: countdowns and the start/end, then game moments.
 const POST_KINDS = ['signups', 'day', 'hour', 'start', 'lastcall', 'end', 'escape', 'leader', 'setback', 'big', 'gate', 'race'];
 const MOMENT_CAP = 8, MOMENT_GAP = 2 * HOUR, SETBACK = 5, BIG_ACC = 0.95, UNDO_KEEP = 5;
@@ -200,6 +203,7 @@ async function userFrom(env, req, url) {
   const tok = h.startsWith('Bearer ') ? h.slice(7) : '';
   const u = await verify(env, tok);
   if (!u || !Array.isArray(u.clans)) return null;
+  if (u.d !== SESSION_DAYS) return null;   // from when sign-ins lasted longer (60 days, no d): sign in once more
   const mine = clans(env).filter((c) => !c.guild || u.clans.includes(c.id));
   if (!mine.length) return null;
   const want = url.searchParams.get('clan');
@@ -298,7 +302,7 @@ async function authCallback(env, req, url, ctx) {
     // No picture of their own: Discord's default one for that account, so nobody shows as bare initials.
     let dflt = ''; try { dflt = `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(me.id) >> 22n) % 6n)}.png`; } catch (e) {}
     const avatar = me.avatar ? `https://cdn.discordapp.com/avatars/${me.id}/${me.avatar}.png?size=128` : dflt;
-    const session = await sign(env, { id: me.id, name: me.global_name || me.username, un: me.username || '', avatar, clans: member, icons, exp: Date.now() + 60 * 24 * 3600 * 1000 });
+    const session = await sign(env, { id: me.id, name: me.global_name || me.username, un: me.username || '', avatar, clans: member, icons, d: SESSION_DAYS, exp: Date.now() + SESSION_DAYS * DAY });
     return Response.redirect(st.r + '#token=' + encodeURIComponent(session), 302);
   } catch (e) {
     await fail('server-error', { err: plainErr(e && e.message, 120, [code, env.DISCORD_CLIENT_SECRET]) });
@@ -388,7 +392,7 @@ export default {
         // Local testing only: wrangler dev --var DEV_LOGIN:1
         const id = url.searchParams.get('id') || 'dev'; const name = url.searchParams.get('name') || 'Dev player';
         const member = url.searchParams.has('clans') ? list(url.searchParams.get('clans')) : clans(env).map((c) => c.id);
-        return json(env, req, { token: await sign(env, { id, name, avatar: '', clans: member, icons: {}, exp: Date.now() + 86400000 }) });
+        return json(env, req, { token: await sign(env, { id, name, avatar: '', clans: member, icons: {}, d: SESSION_DAYS, exp: Date.now() + 86400000 }) });
       }
       if (!url.pathname.startsWith('/api/')) return new Response('Beat Saber Games game server. The game itself is at https://beatsabergames.com', { status: 200 });
 

@@ -201,6 +201,8 @@ for (const id of chesterThemes) {
   need(/accChecking/.test(aor) && /if \(auto && !r\) return;/.test(aor), 'app.js accOnReturn', 'the quiet check can clash with the button or redraw for nothing');
   need(/if \(animating\) \{ setTimeout/.test(aor), 'app.js accOnReturn', 'a check that comes back during a roll redraws the board under it');
   need(/id="accAgain"/.test(app) && /closest\('#accAgain'\)/.test(app), 'app.js accLostHtml', 'no way to sign in with AccSaber again');
+  need(/access === 'signin'\) location\.reload/.test(read('docs/js/store.js')) && /e\.access = j\.access/.test(read('docs/js/store.js')), 'store.js poll', 'an open page whose sign-in ran out freezes instead of asking to sign in');
+  need(/wkRolled && gateStuck\(s, p\)/.test(app) && /confirm\(gateStuck\(/.test(app), 'app.js', 'a weekly bonus at a closed gate no longer says to save it');
   // A background read that finds nothing new moves no seq, so the poll has to take acc on its own or the line goes stale.
   need(/prototype\.poll = function[\s\S]{0,400}self\.accRead = r\.acc/.test(read('docs/js/store.js')), 'store.js poll', 'polls drop the last-read info');
 }

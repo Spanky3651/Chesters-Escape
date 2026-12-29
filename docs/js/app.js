@@ -809,7 +809,7 @@
       // weekly bonus or a Roll again card doesn't expire that way, so they get none).
       else if (can.ok) html += '<b>' + (wkRoll ? 'Weekly bonus roll' : bonusNow ? 'Bonus roll' : 'Ready to roll') + '</b>' +
         (E.isAcc(s) && !wkRoll && !bonusNow ? '<span class="exp-chip" title="An unused roll doesn\'t carry over to the next day">Expires in <span data-countdown="' + E.nextCutoff(s.settings) + '">' + fmtLeft(E.nextCutoff(s.settings) - Date.now()) + '</span></span>' : '') + '<p>' +
-        (wkRolled ? 'You rolled today. Your weekly bonus roll is saved until you use it, so roll it now or keep it for another day.' + refundLine(s, p) : 'Roll the d4 and move that many spaces.') +
+        (wkRolled && gateStuck(s, p) ? 'You rolled today, and the gate is closed until tomorrow. A bonus roll can\'t get you out today, so save it for another day.' + refundLine(s, p) : wkRolled ? 'You rolled today. Your weekly bonus roll is saved until you use it, so roll it now or keep it for another day.' + refundLine(s, p) : 'Roll the d4 and move that many spaces.') +
         (E.isAcc(s) && p.accBonus > (wkRoll ? 1 : 0) ? ' You also have ' + (p.accBonus - (wkRoll ? 1 : 0) > 1 ? (p.accBonus - (wkRoll ? 1 : 0)) + ' weekly bonus rolls' : 'a weekly bonus roll') + ' saved.' : '') + '</p><button type="button" class="btn" id="rollBtn">' + (wkRoll ? 'Roll the weekly bonus' : 'Roll the d4') + '</button>' + (wkRolled ? lifelineCheckHtml(s, p) : '');
       else if (can.code === 'paused' && p.paused === 'bl') html += '<b>' + esc(rollTitle(can)) + '</b><p>' + esc(rollWhy(can, p)) + '</p><div class="acc-row"><button type="button" class="btn" id="blCheck">Check again</button>' +
         '<a class="btn ghost" href="https://beatleader.com/u/' + encodeURIComponent(p.blId || '') + '" target="_blank" rel="noopener">Open BeatLeader</a></div>';
@@ -892,6 +892,11 @@
     var out = t.routes && t.routes[r] && (!info.blurb || info.blurb === builtIn.blurb) ? t.routes[r].replace('{n}', (s.board.routes[r] || []).length) : info.blurb || '';
     // AccSaber games have no maps: "Plowed paths, more maps." reads "Plowed paths."
     return E.isAcc(s) ? out.replace(/,? (and )?more maps\b/i, '') : out;
+  }
+  // One space from the exit with the gate closed for today: no roll can move them until tomorrow.
+  function gateStuck(s, p) {
+    return p.pos >= 0 && E.exitIndex(s, p) - p.pos === 1 && s.settings.oneFinishPerDay !== false && s.finishOrder.length < 3 &&
+      s.finishOrder.some(function (pid) { var q = s.players[pid]; return q && q.finished && q.finished.day === s.day; });
   }
   // Within one roll of the exit: a big "N to go", the roll that gets you out (or "Gate closed today" when someone got out
   // today), and under it whether the gate is open today.
@@ -3988,7 +3993,7 @@
       if (e.target.closest('#rollBtn') || e.target.closest('#mRoll')) { doRoll(); return; }
       if (e.target.closest('#bonusBtn')) {
         // Spending the weekly bonus before the daily asks first: the daily would roll and keep it saved.
-        if (confirm('Use your weekly bonus roll now? If you finish a daily mission instead, it stays saved for another day.')) doRoll();
+        if (confirm(gateStuck(st(), me()) ? 'The gate is closed until tomorrow, so this roll can\'t get you out. Use your weekly bonus roll anyway?' : 'Use your weekly bonus roll now? If you finish a daily mission instead, it stays saved for another day.')) doRoll();
         return;
       }
       if (e.target.closest('#lifeBtn')) {

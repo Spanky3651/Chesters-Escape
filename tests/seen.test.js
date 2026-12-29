@@ -41,15 +41,16 @@ console.log('seen flags page side ok');
 // Discord sign-in coming back in the address: taken when this browser started it (or it's the same player), otherwise only
 // if the player says yes, so a link from someone else can't quietly sign them in as that person.
 (async () => {
-  const tok = (id, name) => Buffer.from(JSON.stringify({ id, name })).toString('base64url') + '.sig', asked = [];
+  const tok = (id, name) => Buffer.from(JSON.stringify({ id, name, d: 14 })).toString('base64url') + '.sig', asked = [];
   let yes = false; global.confirm = (m) => { asked.push(m); return yes; };
   global.CGConfig = { api: 'https://api.test' }; global.fetch = async () => ({ ok: true, json: async () => ({ live: true, access: 'signin' }) });
   const back = async (t) => { global.location.hash = '#token=' + encodeURIComponent(t); await global.CGStore.detect(); return mem['cg.token']; };
   delete mem['cg.token']; mem['cg.login'] = String(Date.now());
   assert.strictEqual(await back(tok('1', 'Me')), tok('1', 'Me'), 'started here: signed in'); assert(!('cg.login' in mem), 'good once');
   assert.strictEqual(await back(tok('1', 'Fake')), tok('1', 'Me'), 'same player: no question, and a made-up link does not replace a good sign-in'); assert.strictEqual(asked.length, 0);
-  mem['cg.token'] = Buffer.from(JSON.stringify({ id: '1', exp: 5 })).toString('base64url') + '.sig'; yes = true;
-  assert.strictEqual(await back(tok('1', 'Me')), tok('1', 'Me'), 'an expired one is replaced, after asking'); assert.strictEqual(asked.length, 1); asked.length = 0; yes = false;
+  mem['cg.token'] = Buffer.from(JSON.stringify({ id: '1', d: 14, exp: 5 })).toString('base64url') + '.sig'; yes = true;
+  assert.strictEqual(await back(tok('1', 'Me')), tok('1', 'Me'), 'an expired one is replaced, after asking'); assert.strictEqual(asked.length, 1);
+  mem['cg.token'] = Buffer.from(JSON.stringify({ id: '1', exp: Date.now() + 9e8 })).toString('base64url') + '.sig'; assert.strictEqual(await back(tok('1', 'Me')), tok('1', 'Me'), 'so is a 60-day one the server refuses'); asked.length = 0; yes = false;
   assert.strictEqual(await back(tok('666', 'Zoë')), tok('1', 'Me'), 'a link from someone else, turned down: still me');
   assert(asked.length === 1 && asked[0].includes('Zoë'), 'the question names the account');
   delete mem['cg.token']; assert.strictEqual(await back(tok('666', 'Them')), undefined, 'signed out: asked too');

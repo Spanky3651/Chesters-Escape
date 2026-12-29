@@ -313,8 +313,9 @@
     try { t = decodeURIComponent(m[1]); } catch (e) {}
     history.replaceState(null, '', location.pathname + location.search);
     var who = whoIs(t), was = token() ? whoIs(token()) : {}, mine = startedLogin();
-    // Already signed in as this player: keep that sign-in while it's good, so a made-up link can't sign them out.
-    if (!who.id || (!mine && who.id === was.id && !(was.exp < Date.now()))) return;
+    // Already signed in as this player: keep that sign-in while it's good, so a made-up link can't sign them out. One with
+    // no d is from when they lasted 60 days, and the server refuses it.
+    if (!who.id || (!mine && who.id === was.id && was.d && !(was.exp < Date.now()))) return;
     if (mine || root.confirm('Finish signing in as ' + String(who.name || '').replace(/\s+/g, ' ').slice(0, 40) + '?\n\nOnly press OK if you just signed in with Discord yourself. If someone sent you this link, press Cancel.')) setToken(t);
   }
   // Middle click and Open in new tab (its menu) start a sign-in too.
@@ -489,7 +490,7 @@
       if (r.state && r.state.seq !== self._seq) { self._apply(r); self._emit({ action: 'poll' }); }
       else if ((self.accRead || {}).own !== own0) self._emit({ action: 'poll' });   // the AccSaber sign-in ran out: show Sign in again
       else if (r.online && (r.online.slice().sort().join() !== (self.online || []).slice().sort().join())) { self.online = r.online; self._emit({ action: 'online' }); }
-    }).catch(function () {});
+    }).catch(function (e) { if (e && e.code === 'no-access' && e.access === 'signin') location.reload(); });   // their sign-in ran out: show the sign-in page, not a frozen game
   };
   // The open page's quiet look at the player's own AccSaber missions. The server sends the game back only when it found
   // something; otherwise this gives null and nothing is redrawn.
@@ -510,7 +511,7 @@
   };
   function json(r) {
     return r.json().catch(function () { return {}; }).then(function (j) {
-      if (!r.ok) { var e = new Error(j.error || ('Request failed (' + r.status + ')')); e.code = j.code; e.status = r.status; throw e; }
+      if (!r.ok) { var e = new Error(j.error || ('Request failed (' + r.status + ')')); e.code = j.code; e.access = j.access; e.status = r.status; throw e; }
       return j;
     });
   }
