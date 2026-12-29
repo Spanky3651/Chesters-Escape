@@ -19,7 +19,7 @@ Board games for Beat Saber clans. Roll a d4 once a day, move your token, and pla
 - **Card drops:** draw a card. Some help, some hurt, some add a bonus map.
 - **Event spaces** can push you ahead, send you back or cost you a turn.
 - If a card or event moves you onto a map, play it. It never chains into another card or event, though shortcuts and currents still carry you.
-- Every roll ends with a map. If your turn stops on a space without one, you get a bonus map. Safe and Turn over spaces are the only breaks.
+- Every roll ends with a map. If your turn stops on a space without one, you get a bonus map. There's no bonus map on Safe and Turn over spaces, when you draw a lose-a-turn card, or while you still have a bonus roll to take.
 - First one to the finish wins. Everyone else keeps playing for their place.
 - Until the top 3 are out, only one player can escape per day. If someone already got out today, you wait at the gate and walk out on your next roll. Finished players stand on a podium by the exit, and tapping it lists them in finishing order.
 - A game can have an end date. When it hits, the standings freeze: escaped players by place, then everyone else by how close they got.
